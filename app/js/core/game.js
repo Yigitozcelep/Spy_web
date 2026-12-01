@@ -283,7 +283,7 @@ export function newGameConfig({ names, spyMode, showCategory, deck } = {}) {
   if (!Number.isInteger(d.cycle) || d.cycle < 0 || d.cycle > 255) {
     throw new RangeError('newGameConfig: deck.cycle 0..255 olmalı');
   }
-  if (!Number.isInteger(d.start) || d.start < 0 || d.start >= Math.max(WORD_COUNT, 1)) {
+  if (!Number.isInteger(d.start) || d.start < 0 || (d.start > 0 && d.start >= WORD_COUNT)) {
     throw new RangeError('newGameConfig: deck.start 0..WORD_COUNT-1 olmalı');
   }
   return {
