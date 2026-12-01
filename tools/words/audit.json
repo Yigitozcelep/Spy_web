@@ -11,6 +11,7 @@
     {"w": "Nükleer santral", "c": 14, "reason": "Tekrar: 36 (Uzay ve bilim) kopyası kalıyor"},
     {"w": "Fırın", "c": 19, "reason": "Tekrar/çok anlamlı: 15 (dükkân) kopyası kalıyor; 19'da fazla aday var"},
     {"w": "Hortum", "c": 20, "reason": "Tekrar/çok anlamlı: 34 (doğa olayı) kopyası kalıyor"},
+    {"w": "Kas", "c": 23, "reason": "Türkçe karakter farkı gözetilmeyince Kaş [23] ile çakışıyor; Kaş kalıyor (yalnızca tam yazımı 'Kas' olan silinmeli)"},
 
     {"w": "Çin Seddi", "c": 13, "reason": "Yakın tekrar: Çin [10] kalıyor; doğal başka adı yok"},
     {"w": "Hamam böceği", "c": 18, "reason": "Yakın tekrar: Hamam [16] kalıyor"},
