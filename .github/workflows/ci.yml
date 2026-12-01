@@ -1,0 +1,89 @@
+# Spy — her push'ta testleri çalıştırır; varsayılan dalda testler geçerse app/ klasörünü GitHub Pages'e yayınlar.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  test:
+    name: Testler
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v6
+
+      - name: Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Playwright tarayıcılarını kur (Chromium + WebKit)
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Birim testler
+        run: npm run test:unit
+
+      - name: E2E testler
+        run: npm run test:e2e
+
+      - name: Playwright raporunu yükle
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  deploy:
+    name: GitHub Pages'e yayınla
+    needs: test
+    # Sadece varsayılan dala push'ta. Pages kullanılmıyorsa (ör. private repo + ücretsiz plan)
+    # depo değişkeni DEPLOY_PAGES=false yapılarak bu iş atlanabilir (bkz. README).
+    if: >-
+      ${{ github.event_name == 'push'
+          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          && vars.DEPLOY_PAGES != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v6
+
+      - name: Pages'i yapılandır
+        uses: actions/configure-pages@v5
+
+      - name: app/ klasörünü paketle
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: app
+
+      - name: Yayınla
+        id: deployment
+        uses: actions/deploy-pages@v4

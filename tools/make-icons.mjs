@@ -19,17 +19,17 @@ const NAVY = '#0A0F1E';
 const EDGE = '#1E2A47';
 const AMBER = '#FFB000';
 
-// "Gizli ajan" simgesi: fötr şapka + güneş gözlüğü. 100×100 birimlik kutuda, merkezi (50, 44.5).
-const GLYPH_CENTER = { x: 50, y: 44.5 };
+// "Gizli ajan" simgesi: fötr şapka + güneş gözlüğü. 100×100 birimlik kutuda, merkezi (50, 45.5).
+const GLYPH_CENTER = { x: 50, y: 45.5 };
 const GLYPH = `
   <path fill="${AMBER}" d="M29 45 L31 24 C32 15 40 12 46 15 C48.5 16.2 51.5 16.2 54 15 C60 12 68 15 69 24 L71 45 Z"/>
   <rect fill="${NAVY}" x="26" y="32.5" width="48" height="5.5"/>
   <path fill="${AMBER}" d="M10 47 C10 41.5 30 40.5 50 40.5 C70 40.5 90 41.5 90 47 C90 52 70 54 50 54 C30 54 10 52 10 47 Z"/>
-  <path fill="${AMBER}" d="M24 62 H47 V67 A11.5 9.5 0 0 1 24 67 Z"/>
-  <path fill="${AMBER}" d="M53 62 H76 V67 A11.5 9.5 0 0 1 53 67 Z"/>
-  <rect fill="${AMBER}" x="46" y="62" width="8" height="3.6"/>
-  <rect fill="${AMBER}" x="18.5" y="62" width="6.5" height="3.6" rx="1.8"/>
-  <rect fill="${AMBER}" x="75" y="62" width="6.5" height="3.6" rx="1.8"/>
+  <path fill="${AMBER}" d="M24 60 H47 V67 A11.5 11.5 0 0 1 24 67 Z"/>
+  <path fill="${AMBER}" d="M53 60 H76 V67 A11.5 11.5 0 0 1 53 67 Z"/>
+  <rect fill="${AMBER}" x="46" y="60" width="8" height="3.8"/>
+  <rect fill="${AMBER}" x="18" y="60" width="7" height="3.8" rx="1.9"/>
+  <rect fill="${AMBER}" x="75" y="60" width="7" height="3.8" rx="1.9"/>
 `;
 
 /**
