@@ -91,8 +91,10 @@ describe('gidiş-dönüş', () => {
     assert.equal(all.size, config.names.length);
   });
 
-  test('geçersiz girdi sessizce kodlanmaz (emoji, 13 karakter, 2 oyuncu, aralık dışı me)', async () => {
+  test('geçersiz girdi sessizce kodlanmaz (emoji, yumuşak tire, 13 karakter, 2 oyuncu, aralık dışı me)', async () => {
     await assert.rejects(() => encodePayload(baseConfig({ names: ['Ali😀', 'Veli', 'Can'] }), 0));
+    await assert.rejects(() => encodePayload(baseConfig({ names: ['Ah\u00admet', 'Veli', 'Can'] }), 0), 'U+00AD içeren isim kodlanmamalı');
+    await assert.rejects(() => encodePayload(baseConfig({ names: ['Ali', 'Veli', '\u00ad'] }), 2));
     await assert.rejects(() => encodePayload(baseConfig({ names: ['Abdurrahmanga', 'Veli', 'Can'] }), 0));
     await assert.rejects(() => encodePayload(baseConfig({ names: ['Ali', 'Veli'] }), 0));
     await assert.rejects(() => encodePayload(baseConfig(), 5));
@@ -295,16 +297,80 @@ describe('bozuk ve kısaltılmış linkler', () => {
     await assertRejected(`${payload}==`, 'format');
   });
 
-  test('örnek payloadın her ön eki (karakter karakter kısaltma) reddedilir', async () => {
-    for (const [config, me] of [[baseConfig(), 2], [maxConfig(), 11], [baseConfig({ names: ['a', 'b', 'c'] }), 0]]) {
+  test('örnek payloadın her ön eki (karakter karakter kısaltma) reddedilir — tek istisna: sondaki tek "-" / "_" eksikse', async () => {
+    // Bazı sohbet uygulamaları linkin sonundaki '-' ya da '_' karakterini linkin dışında bırakır; decodePayload
+    // bu TEK karakteri geri koyup imza tutarsa kabul eder. Başka hiçbir kısaltma kabul edilmez.
+    const samples = [[baseConfig(), 2], [maxConfig(), 11], [baseConfig({ names: ['a', 'b', 'c'] }), 0]];
+    const rng = makeTestRng(0x7a11);
+    for (let i = 0; i < 12; i++) {
+      const g = randomGame(rng, { wordCount: WORD_COUNT });
+      samples.push([g.config, g.me]);
+    }
+    for (const [config, me] of samples) {
       const payload = await encodePayload(config, me);
       await assertRejected(payload.slice(0, 0), 'empty');
       for (let len = 1; len < payload.length; len++) {
-        await assertRejected(payload.slice(0, len), ['truncated', 'signature', 'format'], `ön ek ${len}/${payload.length}`);
+        const prefix = payload.slice(0, len);
+        if (prefix + '-' === payload || prefix + '_' === payload) {
+          assert.deepStrictEqual(await decodePayload(prefix), { config, me }, 'sondaki tek "-" / "_" eksikken aynı oyun çözülmeli');
+          continue;
+        }
+        await assertRejected(prefix, ['truncated', 'signature', 'format'], `ön ek ${len}/${payload.length}`);
       }
       // Baştan kısaltma da reddedilir.
       for (let cut = 1; cut < payload.length; cut++) await assertRejected(payload.slice(cut), undefined, `baştan ${cut} karakter eksik`);
     }
+  });
+
+  test('sondaki tek "-" ya da "_" düşmüş link aynı oyunu verir; 2+ karakter eksikse → truncated', async () => {
+    // İmzanın son baytına göre payload'ın son karakteri değişir: '-' ve '_' ile biten örnekleri ara.
+    const found = { '-': [], _: [] };
+    const base = baseConfig();
+    for (let sid = 1; sid < 5000 && (found['-'].length < 3 || found._.length < 3); sid++) {
+      const config = { ...base, sid, names: sid % 2 ? base.names : ['Çağrı', 'Işıl', 'Gül'] };
+      const me = sid % config.names.length;
+      const payload = await encodePayload(config, me);
+      const last = payload[payload.length - 1];
+      if ((last === '-' || last === '_') && found[last].length < 3) found[last].push({ payload, config, me });
+    }
+    assert.equal(found['-'].length, 3, "'-' ile biten örnek payload bulunamadı");
+    assert.equal(found._.length, 3, "'_' ile biten örnek payload bulunamadı");
+    for (const { payload, config, me } of [...found['-'], ...found._]) {
+      const last = payload[payload.length - 1];
+      const ctx = `son karakter '${last}'`;
+      assert.deepStrictEqual(await decodePayload(payload), { config, me }, ctx);
+      // Tam bir karakter eksik: geri konup imza tuttuğu için kabul edilir.
+      assert.deepStrictEqual(await decodePayload(payload.slice(0, -1)), { config, me }, `${ctx}: son karakter düşmüş`);
+      // WhatsApp mesajının içinden çıkarılmış hali de (extractPayload) aynı sonucu verir.
+      const text = `${SHARE_TEXT}\n${BASE_URL}#j=${payload.slice(0, -1)}`;
+      assert.deepStrictEqual(await decodePayload(extractPayload(text)), { config, me }, `${ctx}: mesaj içinden`);
+      // İki ve daha fazla karakter eksikse kabul edilmez.
+      for (const cut of [2, 3, 4, 5, 8]) {
+        const err = await assertRejected(payload.slice(0, -cut), ['truncated', 'signature', 'format'], `${ctx}: ${cut} karakter eksik`);
+        if (cut === 2) assert.equal(err.code, 'truncated', `${ctx}: 2 karakter eksikken 'truncated' beklenir`);
+      }
+      // Yanlış karakterle tamamlanmış ya da fazladan karakter eklenmiş hali reddedilir.
+      await assertRejected(payload.slice(0, -1) + (last === '-' ? '_' : '-'), undefined, `${ctx}: yanlış son karakter`);
+      await assertRejected(payload + '-', undefined, `${ctx}: fazladan '-'`);
+      await assertRejected(payload + '_', undefined, `${ctx}: fazladan '_'`);
+      // Sondaki karakter düşmüşken ayrıca bir bayt değiştirilmişse imza tutmaz.
+      const forged = mutatePayload(payload, (b) => { b[29] ^= 1; }).slice(0, -1);
+      await assertRejected(forged, undefined, `${ctx}: son karakter düşmüş + sıra numarası değişmiş`);
+    }
+  });
+
+  test('"-" / "_" ile bitmeyen payloadın son karakteri düşerse reddedilir (tamamlama yalnızca imza tutarsa)', async () => {
+    const rng = makeTestRng(0xd4a5);
+    let checked = 0;
+    for (let i = 0; i < 400 && checked < 60; i++) {
+      const { config, me } = randomGame(rng, { wordCount: WORD_COUNT });
+      const payload = await encodePayload(config, me);
+      const last = payload[payload.length - 1];
+      if (last === '-' || last === '_') continue;
+      checked++;
+      await assertRejected(payload.slice(0, -1), ['truncated', 'signature', 'format'], `son karakter '${last}' düşmüş`);
+    }
+    assert.ok(checked >= 30);
   });
 
   test('bayt düzeyinde her kısaltma reddedilir; başlık + imzaya yetmeyen boy → truncated', async () => {
@@ -312,6 +378,8 @@ describe('bozuk ve kısaltılmış linkler', () => {
     const bytes = b64urlToBytes(payload);
     for (let len = 1; len < bytes.length; len++) {
       const cut = bytesToB64url(bytes.subarray(0, len));
+      // Tek izinli durum: kesilmiş metne '-' / '_' eklenince asıl payload çıkıyorsa (bayt sınırında olmaz ama emniyet).
+      if (cut + '-' === payload || cut + '_' === payload) continue;
       const codes = len < HEADER_SIZE + TAG_SIZE ? 'truncated' : ['truncated', 'signature'];
       await assertRejected(cut, codes, `${len}/${bytes.length} bayt`);
     }
@@ -378,6 +446,9 @@ describe('bozuk ve kısaltılmış linkler', () => {
     // artık bayt
     await assertRejected(await sign(refBody(config, 0, { extra: [0] })), 'format', 'artık bayt');
     await assertRejected(await sign(refBody(config, 0, { extra: [3, 0x41, 0x42, 0x43] })), 'format', 'artık isim');
+    // İsimde yumuşak tire baytı (0xAD): geçerli imzayla bile kabul edilmez.
+    await assertRejected(await sign(refBody(config, 0, { nameBlobs: [[5, 0x41, 0x68, 0xad, 0x6d, 0x65], ...five.slice(1)] })), 'format', 'isimde 0xAD');
+    await assertRejected(await sign(refBody(config, 0, { nameBlobs: [[1, 0xad], ...five.slice(1)] })), 'format', 'yalnızca 0xAD');
     // 13 oyuncu kodlanamaz (n-1 dört bite sığar: en çok 16) — 13..16 de reddedilmeli
     const many = Array.from({ length: 13 }, (_, i) => name(`P${i}`));
     await assertRejected(await sign(refBody(config, 0, { nMe: (12 << 4) | 0, nameBlobs: many })), 'format', 'n=13');

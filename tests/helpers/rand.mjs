@@ -24,7 +24,8 @@ export function makeTestRng(seed = 1) {
 }
 
 // İzinli isim karakterleri (CONTRACT §3): U+0020–U+007E, U+00A1–U+00FF (Ð Ý Þ ð ý þ hariç) + Ğ İ Ş ğ ı ş.
-const EXCLUDED_LATIN1 = new Set([0xd0, 0xdd, 0xde, 0xf0, 0xfd, 0xfe]);
+// U+00AD (yumuşak tire) de izinli DEĞİL: görünmez olduğu için iki isim aynı görünüp farklı sayılabilirdi.
+const EXCLUDED_LATIN1 = new Set([0xad, 0xd0, 0xdd, 0xde, 0xf0, 0xfd, 0xfe]);
 export const TURKISH_EXTRA = ['Ğ', 'İ', 'Ş', 'ğ', 'ı', 'ş'];
 
 export function isAllowedCodePoint(cp) {

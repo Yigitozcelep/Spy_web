@@ -57,6 +57,8 @@ describe('validateSetup', () => {
     assertBad({ names: ['Çağrı', 'Cagri', 'Can'], spyMode: 1 }, 'Çağrı / Cagri');
     assertBad({ names: ['Ali', ' Ali ', 'Can'], spyMode: 1 }, 'boşluk farkı');
     assertBad({ names: ['Ali😀', 'Ali', 'Can'], spyMode: 1 }, 'emoji farkı');
+    assertBad({ names: ['Ah\u00admet', 'Ahmet', 'Can'], spyMode: 1 }, 'görünmez yumuşak tire farkı');
+    assertBad({ names: ['Ali', '\u00ad', 'Can'], spyMode: 1 }, 'yalnızca yumuşak tire (boş isim)');
     // 12 karakterden sonrası kesilince aynı kalan isimler
     assertBad({ names: ['Abdurrahmangazi', 'Abdurrahmangiller', 'Can'], spyMode: 1 }, 'kesilince aynı');
   });

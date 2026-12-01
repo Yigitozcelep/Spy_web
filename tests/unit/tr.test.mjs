@@ -91,6 +91,15 @@ describe('isNameCharAllowed (ISO-8859-9 tek bayt kümesi)', () => {
     assert.deepEqual(wrong, []);
   });
 
+  test('yumuşak tire (U+00AD) izinli değil: görünmez karakter isimleri ayırt edilemez yapardı', () => {
+    assert.equal(isNameCharAllowed('\u00ad'), false);
+    assert.equal(isAllowedCodePoint(0xad), false, 'test üreteci de U+00AD üretmemeli');
+    assert.ok(!ALLOWED_CHARS.includes('\u00ad'));
+    // Komşuları izinli kalır.
+    assert.equal(isNameCharAllowed('\u00ac'), true);
+    assert.equal(isNameCharAllowed('\u00ae'), true);
+  });
+
   test('Türkçe harfler izinli; Ð Ý Þ ð ý þ, emoji, CJK, kontrol karakterleri değil', () => {
     for (const ch of 'ÇĞİÖŞÜçğıöşüâîûéñ') assert.equal(isNameCharAllowed(ch), true, ch);
     for (const ch of ['Ð', 'Ý', 'Þ', 'ð', 'ý', 'þ', '\u00a0', '\n', '\t', '\u007f', 'Ω', '中', '€', '’', '\u200b', '\u0307']) {
@@ -126,6 +135,17 @@ describe('sanitizeName', () => {
     assert.equal(sanitizeName('😀😀😀😀😀😀123456789012'), '123456789012');
   });
 
+  test('yumuşak tire (U+00AD) atılır: görünüşte aynı iki isim aynı metne iner', () => {
+    assert.equal(sanitizeName('Ah\u00admet'), 'Ahmet');
+    assert.equal(sanitizeName('\u00adAhmet\u00ad'), 'Ahmet');
+    assert.equal(sanitizeName('\u00ad\u00ad\u00ad'), '');
+    assert.equal(sanitizeName('Ali \u00ad Veli'), 'Ali Veli');
+    assert.equal(sanitizeName('Ç\u00ada\u00adğ\u00adr\u00adı'), 'Çağrı');
+    // Atıldıktan sonra 12 karakter sınırı uygulanır.
+    assert.equal(sanitizeName('\u00ad12345\u00ad6789012'), '123456789012');
+    assert.equal(foldKey(sanitizeName('Ah\u00admet')), foldKey('Ahmet'));
+  });
+
   test('boşluklar teke iner, baş/son boşluk silinir', () => {
     assert.equal(sanitizeName('  Ali   Veli '), 'Ali Veli');
     assert.equal(sanitizeName('Ali  \t Veli'), 'Ali Veli');
@@ -149,7 +169,7 @@ describe('sanitizeName', () => {
 
   test('özellikler: rastgele girdide sonuç her zaman geçerli ve idempotent', () => {
     const rng = makeTestRng(0x7e57);
-    const junk = ['😀', '\u00a0', '\t', '\n', ' ', ' ', ' ', 'Ð', 'þ', '中', '\u0307', '\u0327', '\u200d', '€', 'Ω'];
+    const junk = ['😀', '\u00ad', '\u00a0', '\t', '\n', ' ', ' ', ' ', 'Ð', 'þ', '中', '\u0307', '\u0327', '\u200d', '€', 'Ω'];
     for (let i = 0; i < 2000; i++) {
       const len = rng.int(30);
       let raw = '';
