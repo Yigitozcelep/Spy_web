@@ -382,6 +382,8 @@ export async function encodePayload(config, me) {
  * Denetim sırası: boş → 'empty'; base64url dışı karakter → 'format'; sürüm ≠ 1 → 'version';
  * çok kısa / isimler verinin sonunu aşıyor → 'truncated'; imza tutmuyor → 'signature';
  * alan aralıkları bozuk ya da artık bayt var → 'format'.
+ * Tek istisna: sonuç 'truncated' olacakken sona '-' ya da '_' eklenince imza tutuyorsa link kabul edilir
+ * (sohbet uygulamasının linkten düşürdüğü son karakter); tutmuyorsa hata yine 'truncated'tır.
  * @returns {Promise<{ config: object, me: number }>} Her hata LinkError'dır.
  */
 export async function decodePayload(payload) {
@@ -404,6 +406,28 @@ async function decodeChecked(payload) {
     text = marked;
   }
 
+  try {
+    return await decodeText(text);
+  } catch (err) {
+    if (!(err instanceof LinkError) || err.code !== 'truncated') throw err;
+    // Bazı sohbet uygulamaları, ardından metin gelen bir URL'nin sonundaki '-' ya da '_' karakterini
+    // linkin dışında bırakır. Tam bir karakter eksikse onu geri koyup dene; yalnızca imza tutarsa kabul et.
+    for (const lost of TRAILING_CANDIDATES) {
+      try {
+        return await decodeText(text + lost);
+      } catch {
+        // tutmadı: sıradaki adayı dene
+      }
+    }
+    throw err; // gerçekten eksik: ilk hatayı bildir
+  }
+}
+
+/** URL sonunda linkleyicilerin düşürebildiği base64url karakterleri. */
+const TRAILING_CANDIDATES = ['-', '_'];
+
+/** Yalnızca base64url karakterlerinden oluşan metni çözer ve doğrular. */
+async function decodeText(text) {
   const { bytes, canonical } = base64UrlToBytes(text);
   if (bytes.length < 1) throw new LinkError('truncated');
   if (bytes[0] !== FORMAT_VERSION) throw new LinkError('version');

@@ -36,9 +36,14 @@ const LATIN5_SPECIAL = [
 const BYTE_TO_CODE = new Map(LATIN5_SPECIAL);
 const CODE_TO_BYTE = new Map(LATIN5_SPECIAL.map(([byte, code]) => [code, byte]));
 
+/** Latin-5'te bulunan ama isimlerde izinli olmayan görünmez karakter: yumuşak tire (U+00AD). */
+const SOFT_HYPHEN = 0xad;
+
 /**
  * Tek bir karakterin (UTF-16 kod birimi) Latin-5 baytını döndürür; isimlerde izinli değilse -1.
- * İzinli küme: U+0020–U+007E ve U+00A1–U+00FF (Ð Ý Þ ð ý þ hariç) + Ğ İ Ş ğ ı ş.
+ * İzinli küme: U+0020–U+007E ve U+00A1–U+00FF (Ð Ý Þ ð ý þ ve yumuşak tire U+00AD hariç) + Ğ İ Ş ğ ı ş.
+ * Görünmeyen karakterler (bölünmez boşluk U+00A0, yumuşak tire U+00AD, denetim karakterleri) izinli değildir;
+ * böylece "boş görünen" bir isim yazılamaz.
  */
 export function latin5ByteOf(ch) {
   if (typeof ch !== 'string' || ch.length !== 1) return -1;
@@ -47,7 +52,7 @@ export function latin5ByteOf(ch) {
   const special = CODE_TO_BYTE.get(code);
   if (special !== undefined) return special;
   // Latin-1'deki Ð Ý Þ ð ý þ, Latin-5'te yoktur (yerlerinde Türkçe harfler durur).
-  if (code >= 0xa1 && code <= 0xff && !BYTE_TO_CODE.has(code)) return code;
+  if (code >= 0xa1 && code <= 0xff && code !== SOFT_HYPHEN && !BYTE_TO_CODE.has(code)) return code;
   return -1;
 }
 
@@ -56,6 +61,7 @@ export function latin5CharOf(byte) {
   if (!Number.isInteger(byte)) return '';
   const special = BYTE_TO_CODE.get(byte);
   if (special !== undefined) return String.fromCharCode(special);
+  if (byte === SOFT_HYPHEN) return '';
   if ((byte >= 0x20 && byte <= 0x7e) || (byte >= 0xa1 && byte <= 0xff)) return String.fromCharCode(byte);
   return '';
 }
@@ -103,8 +109,8 @@ const WHITESPACE = /\s/;
 
 /**
  * Oyuncu ismini linkte taşınabilir hale getirir:
- * NFC; her tür boşluk (sekme, satır sonu, bölünmez boşluk…) normal boşluk sayılır; izinli olmayan
- * karakterler (emoji vb.) atılır; art arda boşluklar teke iner; baştaki/sondaki boşluk silinir;
+ * NFC; her tür boşluk (sekme, satır sonu, bölünmez boşluk U+00A0…) normal boşluk sayılır; izinli olmayan
+ * karakterler (emoji, yumuşak tire U+00AD, sıfır genişlikli karakterler vb.) atılır; art arda boşluklar teke iner; baştaki/sondaki boşluk silinir;
  * en çok NAME_MAX karakter kalır. Sonuç boş olabilir.
  */
 export function sanitizeName(s) {

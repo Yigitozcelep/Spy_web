@@ -463,6 +463,9 @@ export function createStore(storage) {
 
     /**
      * Linkten gelen oyunu telefona bağlar (telefon kilidi).
+     * Sıra: kelime listesi uyuşmuyor → 'update-required'; bu oyunda başka oyuncuya bağlı → 'locked';
+     * aynı oyun + aynı oyuncu yüklü → 'same'; telefonda başka oyun var ve onay yok → 'confirm-new'; yoksa 'ok'
+     * (oyundan çıkmış aynı oyuncunun yeniden katılması da 'ok'tur; tur 0'dan başlar).
      * @param {{ config: object, me: number }} decoded decodePayload çıktısı
      * @returns {{ status: 'ok', game } | { status: 'same', game }
      *   | { status: 'locked', lockedName, attemptedName }
@@ -479,15 +482,21 @@ export function createStore(storage) {
       // Bu linkin kelime listesi bu telefondakiyle aynı değil: turlar farklı çıkar, oynanamaz.
       if (config.wordsVersion !== WORDS_VERSION) return { status: 'update-required' };
 
+      const attemptedName = config.names[me];
+
+      // Kalıcı telefon kilidi: bu telefon bu oyunda (sid) daha önce başka bir oyuncuya bağlandıysa link
+      // REDDEDİLİR. Oyundan çıkılmış, oyun bitmiş ya da telefona başka bir oyun yüklenmiş olsa da geçerlidir
+      // ve "yeni oyun" onayından önce gelir.
+      const lock = findLock(config.sid);
+      if (lock && lock.me !== me) return { status: 'locked', lockedName: lock.name, attemptedName };
+
       const current = state.game;
       if (current && current.config.sid === config.sid) {
-        // Aynı oyun: telefon zaten bir oyuncuya bağlı.
+        // Aynı oyun zaten yüklü: aynı oyuncuysa mevcut durum korunur.
         if (current.me === me) return { status: 'same', game: clone(current) };
-        return {
-          status: 'locked',
-          lockedName: current.me === null ? '' : current.config.names[current.me],
-          attemptedName: config.names[me],
-        };
+        // (Kilit kaydı olmayan durum: tek telefon modunda kurulmuş oyun.)
+        const lockedName = current.me === null ? '' : current.config.names[current.me];
+        return { status: 'locked', lockedName, attemptedName };
       }
 
       if (current && !confirmNew) {
@@ -508,6 +517,7 @@ export function createStore(storage) {
         seen: {},
         createdAt: Date.now(),
       };
+      bindPhone(config, me);
       persist();
       return { status: 'ok', game: clone(state.game) };
     },
@@ -585,7 +595,10 @@ export function createStore(storage) {
       return clone(result);
     },
 
-    /** Mevcut oyunu siler ("Oyundan çık"). Host ise kullanılan kelimeler desteden düşülür. Oyun yoksa bir şey yapmaz. */
+    /**
+     * Mevcut oyunu siler ("Oyundan çık"). Host ise kullanılan kelimeler desteden düşülür. Oyun yoksa bir şey yapmaz.
+     * Telefon kilidi kalır: aynı oyuna yalnızca aynı oyuncunun linkiyle dönülebilir.
+     */
     leaveGame() {
       sync();
       if (!state.game) return;
