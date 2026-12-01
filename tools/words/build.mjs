@@ -1,7 +1,8 @@
 // Kelime listesi hattı: adaylar + iki bağımsız oy + denetim kararları -> app/js/words.js
 //
-//   node tools/words/build.mjs passed   -> tools/words/passed.json (iki denetçiden de iki şarta Evet alanlar)
-//   node tools/words/build.mjs build    -> app/js/words.js (denetim kararları uygulanır, ID'ler atanır)
+//   node tools/words/build.mjs passed     -> tools/words/passed.json (iki denetçiden de iki şarta Evet alanlar)
+//   node tools/words/build.mjs shortlist  -> tools/words/shortlist.json (kategori başına en güçlü hedef×1,3 aday) + mechanical.txt
+//   node tools/words/build.mjs build      -> app/js/words.js (denetim kararları uygulanır, ID'ler atanır)
 //
 // DİKKAT: `build` yalnızca liste İLK KEZ oluşturulurken kullanılır. ID'ler bir kez yayınlandıktan sonra
 // words.js'e sadece sona ekleme yapılır (bkz. README) ve bu betik bir daha çalıştırılmaz.
@@ -75,20 +76,43 @@ function cmdPassed() {
   console.log(`TOPLAM geçen: ${out.length}`);
 }
 
-function cmdBuild() {
+function cmdShortlist() {
   const passed = readJson(join(HERE, 'passed.json'));
+  const FACTOR = Number(process.env.SHORT_FACTOR || 1.3);
+  const seen = new Set();
+  const out = [];
+  for (const cat of CATEGORIES) {
+    const all = passed.filter((p) => p.c === cat.id);
+    out.push(...all.slice(0, Math.ceil(cat.target * FACTOR)));
+  }
+  for (const [w, c] of Object.entries(REQUIRED)) if (!out.some((o) => foldKey(o.w) === foldKey(w))) out.push({ c, w });
+  writeFileSync(join(HERE, 'shortlist.json'), '[\n' + out.map((o) => JSON.stringify(o)).join(',\n') + '\n]\n');
+  // mekanik bulgular: birebir tekrarlar ve "A / A + ek sözcük" çiftleri
+  const lines = [];
+  const byKey = new Map();
+  for (const o of out) { const k = foldKey(o.w); (byKey.get(k) || byKey.set(k, []).get(k)).push(o); }
+  for (const [, arr] of byKey) if (arr.length > 1) lines.push('TEKRAR: ' + arr.map((o) => `${o.w} [${o.c}]`).join(' = '));
+  for (const a of out) for (const b of out) if (a !== b && isTokenPrefix(a.w, b.w)) lines.push(`YAKIN TEKRAR: ${a.w} [${a.c}]  /  ${b.w} [${b.c}]`);
+  writeFileSync(join(HERE, 'mechanical.txt'), lines.join('\n') + '\n');
+  console.log(`shortlist: ${out.length} kelime; mekanik bulgu: ${lines.length}`);
+}
+
+function cmdBuild() {
+  const passed = readJson(join(HERE, 'shortlist.json'));
   const auditPath = join(HERE, 'audit.json');
   const audit = existsSync(auditPath) ? readJson(auditPath) : {};
-  const removed = new Set((audit.remove || []).map((r) => foldKey(r.w)));
-  const renames = new Map((audit.rename || []).map((r) => [foldKey(r.from), r.to]));
+  // kaldırma: "c" verilmişse yalnızca o kategorideki kopya silinir
+  const removed = new Set((audit.remove || []).map((r) => (r.c ? `${r.c}:` : '*:') + foldKey(r.w)));
+  const renames = new Map((audit.rename || []).map((r) => [r.from, r.to]));
   const moves = new Map((audit.move || []).map((r) => [foldKey(r.w), r.c]));
-  const CAP = Number(process.env.CAP_FACTOR || 1.1);
+  const CAP = Number(process.env.CAP_FACTOR || 1.05);
 
   let items = [];
   for (const p of passed) {
-    if (removed.has(foldKey(p.w))) continue;
-    let w = renames.get(foldKey(p.w)) ?? p.w;
-    let c = moves.get(foldKey(p.w)) ?? moves.get(foldKey(w)) ?? p.c;
+    const k = foldKey(p.w);
+    if (removed.has(`${p.c}:${k}`) || removed.has(`*:${k}`)) continue;
+    const w = renames.get(p.w) ?? p.w;
+    const c = moves.get(k) ?? moves.get(foldKey(w)) ?? p.c;
     items.push({ w, c });
   }
   // zorunlu örnekler: yoksa ekle, kategorisini sabitle, en öne al
@@ -133,5 +157,6 @@ ${lines.join('\n')}
 
 const cmd = process.argv[2];
 if (cmd === 'passed') cmdPassed();
+else if (cmd === 'shortlist') cmdShortlist();
 else if (cmd === 'build') cmdBuild();
-else if (import.meta.url === `file://${process.argv[1]}`) { console.error('kullanım: node tools/words/build.mjs passed|build'); process.exit(1); }
+else if (import.meta.url === `file://${process.argv[1]}`) { console.error('kullanım: node tools/words/build.mjs passed|shortlist|build'); process.exit(1); }
