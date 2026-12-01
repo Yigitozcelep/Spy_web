@@ -40,6 +40,13 @@ export function toast(message, ms = 3000) {
   }, ms);
 }
 
+export function hideToast() {
+  if (!toastEl) return;
+  clearTimeout(toastTimer);
+  toastEl.hidden = true;
+  toastEl.textContent = '';
+}
+
 /**
  * Modal diyalog. Promise, seçilen eylemin `value` değeriyle çözülür.
  * actions: [{ label, value, kind, testid }]

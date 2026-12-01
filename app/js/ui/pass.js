@@ -116,9 +116,15 @@ export function passScreen(ctx) {
         parts.push(
           h(
             'div',
-            { class: 'first-asker', testid: 'pass-first-asker', dataset: { index: info.firstAsker } },
+            { class: 'first-asker' },
             h('span', { class: 'first-asker__label', text: 'Herkes rolüne baktı' }),
-            h('p', { class: 'first-asker__text' }, 'İlk soruyu ', h('strong', { text: config.names[info.firstAsker] }), ' sorar'),
+            h(
+              'p',
+              { class: 'first-asker__text', testid: 'pass-first-asker', dataset: { index: info.firstAsker } },
+              'İlk soruyu ',
+              h('strong', { text: config.names[info.firstAsker] }),
+              ' sorar',
+            ),
           ),
         );
       } else {
@@ -127,7 +133,8 @@ export function passScreen(ctx) {
           h('p', { class: 'hint', text: `${seenCount} / ${n} kişi rolüne baktı. Bakılan isim bu tur için kilitlenir.` }),
         );
       }
-      parts.push(list, h('div', { class: 'grow' }));
+      // İsimler ekranın altında dursun: tek elle, başparmakla ulaşılır.
+      parts.push(h('div', { class: 'grow' }), list);
 
       const actions = h('div', { class: 'actions actions--split' });
       if (allSeen) {

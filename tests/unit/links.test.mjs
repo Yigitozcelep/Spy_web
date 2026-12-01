@@ -195,16 +195,18 @@ describe('altın değerler (algoritma sabitliği)', () => {
     assert.equal(roundsHash({ ...GOLDEN_CONFIG, names: [...GOLDEN_CONFIG.names] }, GOLDEN.rounds), h);
   });
 
-  test('elle doğrulanabilir küçük örnek: altın oyunun ilk 5 turu', () => {
-    // Bu değerler GOLDEN.seedHash* ile aynı şeyi korur ama hata ayıklarken okunabilir.
-    const got = [];
-    for (let r = 0; r < 5; r++) {
-      const i = computeRound(GOLDEN_CONFIG, r);
-      got.push(`${i.spies.join('+')}/${i.firstAsker}`);
-    }
-    assert.deepEqual(got, GOLDEN_FIRST_ROUNDS);
+  test('elle doğrulanabilir küçük örnek: altın oyunun ilk 5 turu ve 10 kartlık deste', () => {
+    // GOLDEN.seedHash* / deckHashes ile aynı şeyi korur ama hata ayıklarken okunabilir.
+    const firstRounds = (config) => {
+      const out = [];
+      for (let r = 0; r < 5; r++) {
+        const i = computeRound(config, r);
+        out.push(`${i.spies.join('+')}/${i.firstAsker}`);
+      }
+      return out;
+    };
+    assert.deepEqual(firstRounds(GOLDEN_CONFIG), [...GOLDEN.firstRoundsRandom]);
+    assert.deepEqual(firstRounds(GOLDEN_CONFIG_FIXED), [...GOLDEN.firstRoundsFixed]);
+    assert.deepEqual(Array.from(deckOrder(GOLDEN_CONFIG.deckSeed, 0, 10)), [...GOLDEN.deckOrder10]);
   });
 });
-
-/** computeRound(GOLDEN_CONFIG, 0..4) → "casuslar/ilkSoran" */
-const GOLDEN_FIRST_ROUNDS = ['?', '?', '?', '?', '?'];

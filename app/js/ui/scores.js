@@ -18,7 +18,8 @@ export function scoresScreen(ctx) {
     let headline;
     if (winners.length === 0) headline = 'Kimse puan alamadı';
     else if (winners.length === 1) headline = `Kazanan: ${winners[0].name}`;
-    else headline = `Kazananlar: ${winners.map((row) => row.name).join(', ')}`;
+    else if (winners.length <= 3) headline = `Kazananlar: ${winners.map((row) => row.name).join(', ')}`;
+    else headline = `${winners.length} kişi birinciliği paylaştı`;
 
     const tbody = h('tbody');
     for (const row of rows) {

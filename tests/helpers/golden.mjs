@@ -38,16 +38,21 @@ export const GOLDEN_CONFIG_FIXED = Object.freeze({ ...GOLDEN_CONFIG, spyMode: 3 
 export const GOLDEN = Object.freeze({
   rounds: 2000,
   /** gameSeedHash(computeRound, GOLDEN_CONFIG, 2000) */
-  seedHashRandom: '00000000',
+  seedHashRandom: '6e2402ca',
   /** gameSeedHash(computeRound, GOLDEN_CONFIG_FIXED, 2000) */
-  seedHashFixed: '00000000',
+  seedHashFixed: '7f219d10',
   /** deckOrderHash(deckOrder, GOLDEN_CONFIG.deckSeed, cycle, wordCount) */
   deckHashes: Object.freeze([
-    Object.freeze({ cycle: 0, wordCount: 97, hash: '00000000' }),
-    Object.freeze({ cycle: 0, wordCount: 1000, hash: '00000000' }),
-    Object.freeze({ cycle: 1, wordCount: 1000, hash: '00000000' }),
-    Object.freeze({ cycle: 255, wordCount: 1000, hash: '00000000' }),
+    Object.freeze({ cycle: 0, wordCount: 97, hash: '7371ab65' }),
+    Object.freeze({ cycle: 0, wordCount: 1000, hash: '9ef9b649' }),
+    Object.freeze({ cycle: 1, wordCount: 1000, hash: '2ed8bdbd' }),
+    Object.freeze({ cycle: 255, wordCount: 1000, hash: 'c7b8e4bd' }),
   ]),
+  /** Okunabilir küçük örnekler (hata ayıklarken hash'ten daha anlaşılır): tur 0..4 → "casuslar/ilkSoran". */
+  firstRoundsRandom: Object.freeze(['4+5+6/5', '0+2/2', '2+5/0', '0+6/4', '0/3']),
+  firstRoundsFixed: Object.freeze(['2+5+6/1', '1+3+4/5', '0+2+6/0', '2+5+6/5', '1+3+6/5']),
+  /** deckOrder(GOLDEN_CONFIG.deckSeed, 0, 10) */
+  deckOrder10: Object.freeze([2, 8, 4, 6, 9, 5, 7, 0, 1, 3]),
 });
 
 /**

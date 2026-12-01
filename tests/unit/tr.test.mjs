@@ -70,10 +70,10 @@ describe('foldKey', () => {
   });
 
   test('NFC: ayrışık yazım aynı anahtarı verir', () => {
-    assert.equal(foldKey('İstanbul'), 'istanbul'); // I + birleşik nokta = İ
-    assert.equal(foldKey('ğ'), 'g'); // g + breve = ğ
-    assert.equal(foldKey('Çağrı'), 'cagri');
-    assert.equal(foldKey('ş'), foldKey('ş'));
+    assert.equal(foldKey('I\u0307stanbul'), 'istanbul'); // I + birleşik nokta = İ
+    assert.equal(foldKey('g\u0306'), 'g'); // g + breve = ğ
+    assert.equal(foldKey('C\u0327ag\u0306rı'), 'cagri');
+    assert.equal(foldKey('s\u0327'), foldKey('ş'));
   });
 });
 
@@ -93,7 +93,7 @@ describe('isNameCharAllowed (ISO-8859-9 tek bayt kümesi)', () => {
 
   test('Türkçe harfler izinli; Ð Ý Þ ð ý þ, emoji, CJK, kontrol karakterleri değil', () => {
     for (const ch of 'ÇĞİÖŞÜçğıöşüâîûéñ') assert.equal(isNameCharAllowed(ch), true, ch);
-    for (const ch of ['Ð', 'Ý', 'Þ', 'ð', 'ý', 'þ', ' ', '\n', '\t', '\u007f', 'Ω', '中', '€', '’', '​', '̇']) {
+    for (const ch of ['Ð', 'Ý', 'Þ', 'ð', 'ý', 'þ', '\u00a0', '\n', '\t', '\u007f', 'Ω', '中', '€', '’', '\u200b', '\u0307']) {
       assert.equal(isNameCharAllowed(ch), false, JSON.stringify(ch));
     }
     assert.equal(isNameCharAllowed('😀'), false);
@@ -118,10 +118,10 @@ describe('sanitizeName', () => {
   test('emoji ve izinsiz karakterler atılır', () => {
     assert.equal(sanitizeName('Ali😀'), 'Ali');
     assert.equal(sanitizeName('😀Ay🎉şe👍'), 'Ayşe');
-    assert.equal(sanitizeName('👨‍👩‍👧‍👦'), '');
+    assert.equal(sanitizeName('👨\u200d👩\u200d👧\u200d👦'), '');
     assert.equal(sanitizeName('Ωmega中文'), 'mega');
     assert.equal(sanitizeName('AÐBÝCÞ'), 'ABC');
-    assert.equal(sanitizeName('Ali​\u0000'), 'Ali');
+    assert.equal(sanitizeName('Ali\u200b\u0000'), 'Ali');
     // Emoji atıldıktan sonra 12 karakter sınırı uygulanır (emoji yer kaplamaz).
     assert.equal(sanitizeName('😀😀😀😀😀😀123456789012'), '123456789012');
   });
@@ -142,14 +142,14 @@ describe('sanitizeName', () => {
   });
 
   test('NFC uygulanır', () => {
-    assert.equal(sanitizeName('İsmail'), 'İsmail');
-    assert.equal(sanitizeName('Çağrı'), 'Çağrı');
-    assert.equal(sanitizeName('Gülşen'), 'Gülşen');
+    assert.equal(sanitizeName('I\u0307smail'), 'İsmail');
+    assert.equal(sanitizeName('C\u0327ag\u0306rı'), 'Çağrı');
+    assert.equal(sanitizeName('Gu\u0308ls\u0327en'), 'Gülşen');
   });
 
   test('özellikler: rastgele girdide sonuç her zaman geçerli ve idempotent', () => {
     const rng = makeTestRng(0x7e57);
-    const junk = ['😀', ' ', '\t', '\n', ' ', ' ', ' ', 'Ð', 'þ', '中', '̇', '̧', '‍', '€', 'Ω'];
+    const junk = ['😀', '\u00a0', '\t', '\n', ' ', ' ', ' ', 'Ð', 'þ', '中', '\u0307', '\u0327', '\u200d', '€', 'Ω'];
     for (let i = 0; i < 2000; i++) {
       const len = rng.int(30);
       let raw = '';

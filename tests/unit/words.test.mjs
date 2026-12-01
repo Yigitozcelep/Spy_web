@@ -51,7 +51,7 @@ describe('kelime listesi: biçim', () => {
       if (word !== word.trim()) problems.push('baş/son boşluk');
       if (/\s\s/.test(word)) problems.push('çift boşluk');
       if (/[^\S ]/.test(word)) problems.push('boşluk dışı beyaz karakter (sekme, satır sonu, bölünmez boşluk)');
-      if (/[\u0000-\u001f\u007f-\u009f​-‏  ﻿]/.test(word)) problems.push('kontrol/görünmez karakter');
+      if (/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/.test(word)) problems.push('kontrol/görünmez karakter');
       if (word !== word.normalize('NFC')) problems.push('NFC değil');
       if (foldKey(word) === '') problems.push('harf/rakam içermiyor');
       if (problems.length) bad.push(`${id} ${JSON.stringify(word)}: ${problems.join(', ')}`);

@@ -4,7 +4,7 @@
 // Tarayıcı geçmişi bilerek basit tutulur: en çok iki kayıt kullanılır — [ana ekran] + [açık ekran].
 // Geri tuşu açık ekrandan ana ekrana döner; ana ekrandayken uygulamadan çıkar.
 
-import { dismissOverlays } from './overlay.js';
+import { dismissOverlays, hideToast } from './overlay.js';
 
 const STATIC_SCREENS = new Set(['howto']);
 
@@ -54,6 +54,7 @@ export function createNav({ screens, guard, onChange }) {
     let target = guard(name, params);
     if (!sections.has(target) || (!screens[target] && !STATIC_SCREENS.has(target))) target = 'home';
     dismissOverlays();
+    if (current !== null && current !== target) hideToast();
     if (cleanup) {
       try {
         cleanup();

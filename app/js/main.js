@@ -144,7 +144,6 @@ function boot() {
     },
     onChange(screen) {
       setWake(screen === 'game' || screen === 'pass');
-      document.documentElement.dataset.screen = screen;
     },
   });
   const importer = createImporter(ctx);

@@ -40,8 +40,8 @@ export function settingsScreen(ctx) {
         });
         if (!yes) return;
         store.leaveGame();
-        ctx.toast('Oyundan çıkıldı');
         ctx.navigate('home');
+        ctx.toast('Oyundan çıkıldı');
       },
     });
 
