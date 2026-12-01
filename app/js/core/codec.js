@@ -85,13 +85,19 @@ function bytesToBase64Url(bytes) {
   return out;
 }
 
-/** base64url metni → baytlar. Geçersiz karakter / kullanılmayan bitler dolu → 'format'; imkânsız uzunluk → 'truncated'. */
+/**
+ * base64url metni → { bytes, canonical }.
+ * Geçersiz karakter → 'format'; imkânsız uzunluk (4k+1) → 'truncated'.
+ * `canonical` false ise son karakterin kullanılmayan bitleri doludur: encodePayload böyle bir metin
+ * üretmez; metin ya ortasından kesilmiştir ya da son karakteri değiştirilmiştir (çağıran karar verir).
+ */
 function base64UrlToBytes(text) {
   if (!B64_ONLY.test(text)) throw new LinkError('format');
   const len = text.length;
   const rem = len & 3;
   if (rem === 1) throw new LinkError('truncated'); // 6 bit tek başına bir bayt etmez: sondan kesilmiş
-  const out = new Uint8Array((len >> 2) * 3 + (rem === 0 ? 0 : rem - 1));
+  const bytes = new Uint8Array((len >> 2) * 3 + (rem === 0 ? 0 : rem - 1));
+  let canonical = true;
   let o = 0;
   let i = 0;
   for (; i + 3 < len; i += 4) {
@@ -100,22 +106,22 @@ function base64UrlToBytes(text) {
       (B64_VALUE[text.charCodeAt(i + 1)] << 12) |
       (B64_VALUE[text.charCodeAt(i + 2)] << 6) |
       B64_VALUE[text.charCodeAt(i + 3)];
-    out[o++] = v >>> 16;
-    out[o++] = (v >>> 8) & 255;
-    out[o++] = v & 255;
+    bytes[o++] = v >>> 16;
+    bytes[o++] = (v >>> 8) & 255;
+    bytes[o++] = v & 255;
   }
   if (rem === 2) {
     const v = (B64_VALUE[text.charCodeAt(i)] << 6) | B64_VALUE[text.charCodeAt(i + 1)];
-    if (v & 15) throw new LinkError('format'); // kanonik değil
-    out[o++] = v >>> 4;
+    if (v & 15) canonical = false;
+    bytes[o++] = v >>> 4;
   } else if (rem === 3) {
     const v =
       (B64_VALUE[text.charCodeAt(i)] << 12) | (B64_VALUE[text.charCodeAt(i + 1)] << 6) | B64_VALUE[text.charCodeAt(i + 2)];
-    if (v & 3) throw new LinkError('format');
-    out[o++] = v >>> 10;
-    out[o++] = (v >>> 2) & 255;
+    if (v & 3) canonical = false;
+    bytes[o++] = v >>> 10;
+    bytes[o++] = (v >>> 2) & 255;
   }
-  return out;
+  return { bytes, canonical };
 }
 
 function hexToBytes(hex) {
@@ -398,7 +404,7 @@ async function decodeChecked(payload) {
     text = marked;
   }
 
-  const bytes = base64UrlToBytes(text);
+  const { bytes, canonical } = base64UrlToBytes(text);
   if (bytes.length < 1) throw new LinkError('truncated');
   if (bytes[0] !== FORMAT_VERSION) throw new LinkError('version');
   if (bytes.length < MIN_SIZE) throw new LinkError('truncated');
@@ -418,7 +424,9 @@ async function decodeChecked(payload) {
     ofs = start + len;
   }
 
-  // İmza (sabit zamanlı olması gerekmez).
+  // İmza (sabit zamanlı olması gerekmez). Yapısı tam ama son karakterinin boş bitleri dolu olan metin
+  // de değiştirilmiş sayılır (kesilmiş olsaydı yukarıda 'truncated' olarak yakalanırdı).
+  if (!canonical) throw new LinkError('signature');
   const tag = await hmacTag(bytes.subarray(0, bodyEnd));
   for (let i = 0; i < TAG_SIZE; i++) {
     if (tag[i] !== bytes[bodyEnd + i]) throw new LinkError('signature');

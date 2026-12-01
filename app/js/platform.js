@@ -22,6 +22,10 @@ function safeCall(fn, ...args) {
 /* Service worker                                                      */
 /* ------------------------------------------------------------------ */
 
+// Sayfa öne geldiğinde güncelleme en sık bu aralıkla aranır. (Her sayfa açılışında tarayıcı zaten kendisi arar;
+// oyun sırasında WhatsApp ↔ oyun arasında gidip gelirken her seferinde ağa çıkmaya gerek yok.)
+const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+
 /**
  * './sw.js' dosyasını sayfaya göre göreli kaydeder (scope './').
  * Yeni bir sürüm kurulup "waiting" durumunda bekliyorsa onUpdateReady(apply) çağrılır;
@@ -40,6 +44,7 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
     if (typeof container.register !== 'function') return Promise.resolve(null);
 
     let registration = null;
+    let lastUpdateCheck = 0;
     let notifiedWorker = null;
     let applying = false;
     let reloaded = false;
@@ -101,6 +106,9 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
       try {
         if (!registration || document.visibilityState !== 'visible') return;
         if (nav.onLine === false) return; // çevrimdışıyken boşuna ağ hatası üretme
+        const now = Date.now();
+        if (now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
+        lastUpdateCheck = now;
         const p = registration.update();
         if (p && typeof p.catch === 'function') p.catch(noop);
       } catch (err) {
@@ -112,12 +120,14 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
       .register('./sw.js', { scope: './' })
       .then((reg) => {
         registration = reg;
+        lastUpdateCheck = Date.now(); // sayfa açılışında tarayıcı güncellemeyi kendisi arar
         // Önceki oturumdan bekleyen bir sürüm olabilir.
         notifyIfWaiting();
         // "Güncelleme" = yeni worker bulunduğunda zaten etkin bir worker var.
         trackInstalling(reg.installing, !!reg.active);
         reg.addEventListener('updatefound', () => trackInstalling(reg.installing, !!reg.active));
-        // Ana ekrana eklenmiş uygulama günlerce açık kalabilir: öne her gelişte güncelleme ara.
+        // Ana ekrana eklenmiş uygulama günlerce açık kalabilir (sayfa hiç yeniden yüklenmez):
+        // öne geldiğinde, son denetimin üzerinden yeterince zaman geçtiyse güncelleme ara.
         document.addEventListener('visibilitychange', checkForUpdate);
         return reg;
       })

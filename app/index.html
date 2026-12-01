@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0F1E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spy">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Spy: aranızdaki casusu sorularla bulduğunuz Türkçe parti oyunu. İnternetsiz çalışır, herkes kendi telefonundan oynar.">
+<title>Spy</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/main.js"></script>
+</head>
+<body>
+<div class="update-banner" data-testid="update-banner" role="status" hidden>
+  <span class="update-banner__text">Güncelleme var, yenile</span>
+  <button type="button" class="btn btn--small btn--primary" data-testid="update-reload">Yenile</button>
+</div>
+
+<main id="app">
+  <p class="boot" id="boot">Yükleniyor…</p>
+
+  <section class="screen screen--home" data-screen="home" aria-label="Ana ekran" hidden></section>
+  <section class="screen" data-screen="setup" aria-label="Oyun kurulumu" hidden></section>
+  <section class="screen" data-screen="distribute" aria-label="Linkleri dağıt" hidden></section>
+  <section class="screen screen--game" data-screen="game" aria-label="Oyun" hidden></section>
+  <section class="screen screen--game" data-screen="pass" aria-label="Tek telefon oyunu" hidden></section>
+  <section class="screen" data-screen="scores" aria-label="Skor tablosu" hidden></section>
+  <section class="screen" data-screen="paste" aria-label="Linki yapıştır" hidden></section>
+
+  <section class="screen" data-screen="howto" aria-label="Nasıl oynanır" hidden>
+    <header class="bar">
+      <div class="bar__side">
+        <button type="button" class="icon-btn" data-action="howto-back" aria-label="Geri" title="Geri">
+          <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+      </div>
+      <h1 class="bar__title">Nasıl oynanır</h1>
+      <div class="bar__side bar__side--end"></div>
+    </header>
+
+    <div class="prose">
+      <p class="lead">Her tur herkes aynı gizli kelimeyi görür; casuslar hariç. Casuslar kelimeyi bilmeden aranıza karışmaya, siz de onları bulmaya çalışırsınız.</p>
+
+      <h2>Bir tur</h2>
+      <ol class="steps">
+        <li>Herkes rol kartına <strong>basılı tutarak</strong> rolüne bakar. Parmak kalkınca kart gizlenir.</li>
+        <li>Ekranda yazan kişi ilk soruyu sorar. Sırayla birbirinize kelimeyle ilgili sorular sorun ve cevaplayın. Kelimenin kendisini söylemek yok.</li>
+        <li>Casus olmayanlar kelimeyi bildiğini belli eder ama ele vermez. Casus cevaplardan kelimeyi çıkarmaya çalışır.</li>
+        <li>Yeterince konuşunca oylama yapın ya da casus kelimeyi tahmin etsin. Casuslar kendilerini açıklar; uygulama kimin casus olduğunu söylemez.</li>
+        <li>Kurucu “Turu bitir” der ve sonucu seçer: “Casus kazandı”, “Casus kaybetti” ya da “Pas”.</li>
+      </ol>
+
+      <h2>Puan</h2>
+      <p>Casus kazanırsa o turun her casusu 1 puan alır. Başka kimse puan almaz. Skor tablosu yalnızca kurucu “Oyunu bitir” deyince açılır.</p>
+
+      <h2>Herkes kendi telefonunda</h2>
+      <ul class="steps">
+        <li>Kurucu isimleri yazar ve oyunu kurar.</li>
+        <li>Her oyuncu kendi QR kodunu okutur ya da kendisine özelden gönderilen linki açar. Link kişiye özeldir; başkasıyla paylaşılmaz.</li>
+        <li>Telefonlar birbiriyle konuşmaz, internet gerekmez. Herkes aynı tur numarasında olmalı; “İlk soruyu soran” herkeste aynı çıkıyorsa aynı turdasınız.</li>
+        <li>iPhone'da ana ekrana eklediysen linkini uygulamada “Linki yapıştır” ile aç.</li>
+      </ul>
+
+      <h2>Tek telefon</h2>
+      <p>Telefon elden ele dolaşır. Telefonu alan kendi ismine dokunur, rolüne basılı tutarak bakar ve “Gizle ve telefonu ver” der. Her isme bir turda yalnızca bir kez bakılabilir.</p>
+
+      <h2>Casus sayısı</h2>
+      <p>Sabit bir sayı seçersen her turda o kadar casus olur ve bu herkese gösterilir. “Random” seçersen sayı her tur değişir (çoğunlukla 1) ve kimseye gösterilmez.</p>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="settings" aria-label="Ayarlar" hidden></section>
+</main>
+
+<div class="toast" data-testid="toast" role="status" aria-live="polite" hidden></div>
+<div id="overlay-root"></div>
+
+<noscript>
+  <p class="boot">Spy'ın çalışması için JavaScript gerekli. Tarayıcı ayarlarından JavaScript'i açıp sayfayı yenile.</p>
+</noscript>
+</body>
+</html>

@@ -9,7 +9,7 @@
     "serve": "node tools/serve.mjs",
     "sw": "node tools/update-sw.mjs",
     "words:snapshot": "node tools/words-snapshot.mjs",
-    "test:unit": "node --test tests/unit/",
+    "test:unit": "node --test tests/unit/*.test.mjs",
     "test:e2e": "playwright test --trace off",
     "test": "npm run test:unit && npm run test:e2e"
   },
