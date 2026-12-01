@@ -1,0 +1,23 @@
+{
+  "name": "spy-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spy — sunucusuz, çevrimdışı çalışan Türkçe parti oyunu (PWA)",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "sw": "node tools/update-sw.mjs",
+    "words:snapshot": "node tools/words-snapshot.mjs",
+    "test:unit": "node --test tests/unit/",
+    "test:e2e": "playwright test --trace off",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "jsqr": "^1.4.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
