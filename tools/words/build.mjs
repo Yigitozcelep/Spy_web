@@ -102,17 +102,16 @@ function cmdBuild() {
   const auditPath = join(HERE, 'audit.json');
   const audit = existsSync(auditPath) ? readJson(auditPath) : {};
   // kaldırma: "c" verilmişse yalnızca o kategorideki kopya silinir
-  const removed = new Set((audit.remove || []).map((r) => (r.c ? `${r.c}:` : '*:') + foldKey(r.w)));
+  const removed = new Set((audit.remove || []).map((r) => (r.c ? `${r.c}:` : '*:') + r.w));
   const renames = new Map((audit.rename || []).map((r) => [r.from, r.to]));
-  const moves = new Map((audit.move || []).map((r) => [foldKey(r.w), r.c]));
+  const moves = new Map((audit.move || []).map((r) => [r.w, r.c]));
   const CAP = Number(process.env.CAP_FACTOR || 1.05);
 
   let items = [];
   for (const p of passed) {
-    const k = foldKey(p.w);
-    if (removed.has(`${p.c}:${k}`) || removed.has(`*:${k}`)) continue;
+    if (removed.has(`${p.c}:${p.w}`) || removed.has(`*:${p.w}`)) continue;
     const w = renames.get(p.w) ?? p.w;
-    const c = moves.get(k) ?? moves.get(foldKey(w)) ?? p.c;
+    const c = moves.get(p.w) ?? moves.get(w) ?? p.c;
     items.push({ w, c });
   }
   // zorunlu örnekler: yoksa ekle, kategorisini sabitle, en öne al
