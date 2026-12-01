@@ -44,6 +44,7 @@ export function scanJs(src) {
   const n = src.length;
   let prevSig = ''; // yorum/boşluk dışı son karakter
   let prevWord = '';
+  let gap = false; // son anlamlı karakterden sonra boşluk geçti mi
   const push = (s, isString = false) => {
     code += s;
     codeNoStrings += isString ? s[0] + s[s.length - 1] : s;
@@ -111,10 +112,13 @@ export function scanJs(src) {
       continue;
     }
     push(c);
-    if (!/\s/.test(c)) {
-      if (/[A-Za-z0-9_$]/.test(c)) prevWord = /[A-Za-z0-9_$]/.test(prevSig) ? prevWord + c : c;
+    if (/\s/.test(c)) {
+      gap = true;
+    } else {
+      if (/[A-Za-z0-9_$]/.test(c)) prevWord = !gap && /[A-Za-z0-9_$]/.test(prevSig) ? prevWord + c : c;
       else prevWord = '';
       prevSig = c;
+      gap = false;
     }
     i++;
   }
