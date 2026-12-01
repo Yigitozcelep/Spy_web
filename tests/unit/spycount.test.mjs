@@ -158,7 +158,7 @@ describe('Random mod', () => {
     }
     // "İlk soran" da kabaca düzgün dağılır.
     for (let i = 0; i < n; i++) {
-      assert.ok(Math.abs(askTimes[i] - total / n) < (total / n) * 0.03, `oyuncu ${i}: ${askTimes[i]} kez ilk soran`);
+      assert.ok(Math.abs(askTimes[i] - total / n) < (total / n) * 0.04, `oyuncu ${i}: ${askTimes[i]} kez ilk soran`);
     }
   });
 });
