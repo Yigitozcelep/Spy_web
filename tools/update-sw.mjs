@@ -105,7 +105,7 @@ function main() {
     }
     console.error(
       'app/sw.js güncel değil: app/ altındaki dosyalar değişmiş ama önbellek listesi/sürümü yenilenmemiş.\n' +
-        '`npm run sw` çalıştır ve değişen app/sw.js dosyasını commit et.',
+        'Düzeltmek için: npm run sw çalıştır (ve değişen app/sw.js dosyasını commit et).',
     );
     process.exit(1);
   }
