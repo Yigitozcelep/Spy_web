@@ -117,23 +117,21 @@ export function setupScreen(ctx) {
     }
 
     // --- Ben hangisiyim? ----------------------------------------------------
+    // Seçenekler yalnızca oyuncu SAYISI değişince yeniden kurulur. İsim yazılırken / alan odağı
+    // kaybederken etiketler yerinde güncellenir: yeniden kurmak, o anda basılan seçeneği DOM'dan
+    // çıkarıp dokunuşu yutardı.
     const meEl = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Ben hangisiyim?' });
-    function drawMe() {
+    function buildMe() {
       if (mode !== 'multi') return;
-      const active = document.activeElement;
-      const hadFocus = active && meEl.contains(active) ? Number(active.dataset.index) : -1;
       meEl.replaceChildren();
-      state.names.forEach((name, i) => {
-        const label = sanitizeName(name) || `${i + 1}. oyuncu`;
+      state.names.forEach((_, i) => {
         meEl.appendChild(
           h('button', {
             type: 'button',
             class: 'chip',
             role: 'radio',
             testid: 'setup-me',
-            'aria-checked': String(state.me === i),
             dataset: { index: i },
-            text: label,
             onClick: () => {
               state.me = i;
               drawMe();
@@ -141,14 +139,27 @@ export function setupScreen(ctx) {
           }),
         );
       });
-      if (hadFocus >= 0 && meEl.children[hadFocus]) meEl.children[hadFocus].focus();
+      drawMe();
+    }
+    function drawMe() {
+      if (mode !== 'multi') return;
+      if (meEl.children.length !== state.names.length) {
+        buildMe();
+        return;
+      }
+      state.names.forEach((name, i) => {
+        const chip = meEl.children[i];
+        const label = sanitizeName(name) || `${i + 1}. oyuncu`;
+        if (chip.textContent !== label) chip.textContent = label;
+        const checked = String(state.me === i);
+        if (chip.getAttribute('aria-checked') !== checked) chip.setAttribute('aria-checked', checked);
+      });
     }
 
     // --- Casus sayısı -------------------------------------------------------
     const spyEl = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Casus sayısı' });
     const spyHint = h('p', { class: 'hint' });
-    function drawSpy() {
-      clampSpyMode();
+    function buildSpy() {
       spyEl.replaceChildren();
       const max = state.names.length - 1;
       for (let value = 0; value <= max; value++) {
@@ -158,7 +169,6 @@ export function setupScreen(ctx) {
             class: `chip ${value === 0 ? 'chip--wide' : 'chip--num'}`,
             role: 'radio',
             testid: 'setup-spy-mode',
-            'aria-checked': String(state.spyMode === value),
             'aria-label': value === 0 ? 'Random' : `${value} casus`,
             dataset: { value },
             text: value === 0 ? 'Random' : String(value),
@@ -169,6 +179,14 @@ export function setupScreen(ctx) {
             },
           }),
         );
+      }
+    }
+    function drawSpy() {
+      clampSpyMode();
+      if (spyEl.children.length !== state.names.length) buildSpy();
+      for (const chip of spyEl.children) {
+        const checked = String(Number(chip.dataset.value) === state.spyMode);
+        if (chip.getAttribute('aria-checked') !== checked) chip.setAttribute('aria-checked', checked);
       }
       spyHint.textContent =
         state.spyMode === 0

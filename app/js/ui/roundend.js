@@ -4,9 +4,19 @@ import { showDialog } from './overlay.js';
 
 export const RESULT_LABELS = { W: 'Casus kazandı', L: 'Casus kaybetti', P: 'Pas' };
 
-/** "Turu bitir": sonucu sorar, kaydeder, sıradaki tura geçer. @returns {Promise<boolean>} kaydedildi mi */
-export async function endRoundFlow(ctx, r) {
+/** İkisi aynı anahtarı paylaşır: tur sonu ve oyun sonu diyalogları üst üste açılamaz. */
+const FLOW_KEY = 'round-flow';
+
+/**
+ * "Turu bitir": sonucu sorar, kaydeder, sıradaki tura geçer.
+ * Diyalog açıkken oyun / tur değiştiyse (çift dokunuş, başka sekme) hiçbir şey yazılmaz.
+ * @param {{ sid: number, round: number }} at diyaloğun açıldığı oyun ve tur
+ * @returns {Promise<boolean>} kaydedildi mi
+ */
+export async function endRoundFlow(ctx, at) {
+  const r = at.round;
   const code = await showDialog({
+    key: FLOW_KEY,
     title: `${r + 1}. tur nasıl bitti?`,
     message: 'Casuslar kendilerini söylesin; uygulama kimin casus olduğunu açıklamaz.',
     dismissValue: null,
@@ -19,6 +29,9 @@ export async function endRoundFlow(ctx, r) {
   });
   if (!code) return false;
   try {
+    const current = ctx.store.getGame();
+    // Eskimiş diyalog: oyun ya da gösterilen tur artık aynı değil → sonuç yazılmaz.
+    if (!current || current.role !== 'host' || current.config.sid !== at.sid || current.round !== r) return false;
     ctx.store.setResult(r, code);
     ctx.store.setRound(r + 1);
   } catch {
@@ -30,8 +43,9 @@ export async function endRoundFlow(ctx, r) {
 }
 
 /** "Oyunu bitir": onay ister, oyunu kapatır, skor tablosunu açar. */
-export async function finishGameFlow(ctx) {
+export async function finishGameFlow(ctx, at) {
   const yes = await showDialog({
+    key: FLOW_KEY,
     title: 'Oyun bitsin mi?',
     message: 'Skor tablosu açılır ve bu oyun kapanır. Geri alınamaz.',
     dismissValue: false,
@@ -43,6 +57,8 @@ export async function finishGameFlow(ctx) {
   if (!yes) return false;
   let result = null;
   try {
+    const current = ctx.store.getGame();
+    if (!current || current.role !== 'host' || (at && current.config.sid !== at.sid)) return false;
     result = ctx.store.finishGame();
   } catch {
     ctx.toast('Oyun bitirilemedi.');

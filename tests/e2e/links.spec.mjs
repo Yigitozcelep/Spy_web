@@ -167,6 +167,25 @@ test.describe('link açma', () => {
     // Artık yeni oyuna kilitli.
     await page.goto(second.links[0]);
     await expect(page.getByTestId('dialog-locked')).toBeVisible();
+    await page.getByTestId('locked-ok').click();
+
+    // Eski oyunun kilidi de sürer: orada Çağrı olan bu telefon, eski oyunun başka oyuncusunun linkini
+    // yeni oyun yüklenmiş olsa da açamaz ("Yeni oyun yüklensin mi?" diye bile sorulmaz).
+    const loaded = await rawState(page);
+    await page.goto(first.links[3]);
+    const locked = page.getByTestId('dialog-locked');
+    await expect(locked).toBeVisible();
+    await expect(locked).toContainText('Çağrı');
+    await expect(locked).toContainText('İsmail');
+    await expect(page.getByTestId('dialog-new-game')).toHaveCount(0);
+    await page.getByTestId('locked-ok').click();
+    expect(await rawState(page)).toBe(loaded);
+    // Eski oyundaki KENDİ linki ise onayla geri yüklenir.
+    await page.goto(first.links[0]);
+    await expect(page.getByTestId('dialog-new-game')).toBeVisible();
+    await page.getByTestId('new-game-yes').click();
+    await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: Çağrı');
+    expect((await readGame(page)).config).toEqual(first.config);
   });
 
   test('değiştirilmiş (sıra numarası) / kısaltılmış / çöp link açık bir hata gösterir ve telefonu bağlamaz', async ({ page, baseURL }) => {

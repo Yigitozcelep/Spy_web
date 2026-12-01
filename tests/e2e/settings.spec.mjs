@@ -68,10 +68,11 @@ test.describe('ayarlar', () => {
     expect(errors).toEqual([]);
   });
 
-  test('"Oyundan çık" (oyuncu): onay ister; çıkınca telefon serbest kalır ve başka oyuncunun linkini açabilir', async ({ page, baseURL }) => {
+  test('"Oyundan çık" (oyuncu): onay ister; çıkınca oyun silinir ama telefon kilidi kalır — başka oyuncunun linki yine açılmaz, kendi linki açılır', async ({ page, baseURL }) => {
     const game = await craftGame(baseURL);
     await page.goto(game.links[1]);
     await expectScreen(page, 'game');
+    await page.getByTestId('game-next').click();
     await page.getByTestId('game-menu').click();
     await page.getByRole('menuitem', { name: 'Ayarlar' }).click();
     await expectScreen(page, 'settings');
@@ -87,9 +88,32 @@ test.describe('ayarlar', () => {
     expect(await readGame(page)).toBeNull();
     expect((await readState(page)).lastResult ?? null).toBeNull();
 
-    await page.goto(game.links[3]);
+    // Oyundan çıkıp başka oyuncunun linkini açarak onun rolüne bakmak mümkün değil: kilit kalıcıdır.
+    for (const other of [3, 0]) {
+      await page.goto(game.links[other]);
+      const dialog = page.getByTestId('dialog-locked');
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText('Işıl');
+      await expect(dialog).toContainText(NAMES5[other]);
+      await page.getByTestId('locked-ok').click();
+      await expect(dialog).toHaveCount(0);
+      expect(await readGame(page), 'reddedilen link oyunu yüklemez').toBeNull();
+      await expect(page.getByTestId('role-card')).toHaveCount(0);
+    }
+    // "Linki yapıştır" ile de aşılamaz.
+    await page.goto('./');
+    await page.getByTestId('home-paste').click();
+    await page.getByTestId('paste-input').fill(game.links[4]);
+    await page.getByTestId('paste-submit').click();
+    await expect(page.getByTestId('dialog-locked')).toBeVisible();
+    await page.getByTestId('locked-ok').click();
+    expect(await readGame(page)).toBeNull();
+
+    // Kendi linki: yeniden katılır.
+    await page.goto(game.links[1]);
     await expectScreen(page, 'game');
-    await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: İsmail');
+    await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: Işıl');
+    await expect(page.getByTestId('game-round')).toHaveText('1');
   });
 
   test('"Oyundan çık" (kurucu): skor tablosu oluşmaz; deste ilerler', async ({ page }) => {
