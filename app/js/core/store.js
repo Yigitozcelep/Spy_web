@@ -6,6 +6,10 @@
 //   başka bir sekmesinde yapılan değişiklik (örn. linkle açılan ikinci sekme) ezilmez.
 // - Dışarı verilen her nesne kopyadır.
 //
+// Telefon kilidi: telefon bir oyunda bir oyuncuya bağlanınca (linkle ya da çok telefonlu oyunu kurarak)
+// `locks` listesine { sid, me, name } yazılır. Bu kayıt oyundan çıkınca, oyun bitince ya da yerine başka
+// oyun yüklenince SİLİNMEZ; aynı oyunun başka bir oyuncusunun linki bu telefonda hiçbir yoldan açılamaz.
+//
 // Deste hafızası yalnızca bu telefonda KURULAN oyunlar içindir: { seed, cycle, pos, wordsVersion }.
 // Yeni oyun `pos`tan başlar; biten/bırakılan/yerine yenisi kurulan host oyunu desteyi `maxRound + 1`
 // kelime ilerletir; kelimeler bitince sıradaki karışıma (cycle) geçilir.
@@ -19,6 +23,8 @@ export const STORAGE_KEY = 'spy.v1';
 
 const STATE_VERSION = 1;
 const RECENT_NAMES_MAX = 12;
+/** Saklanan telefon kilidi sayısı (en yeniler kalır). */
+const LOCKS_MAX = 32;
 const DEFAULT_SETTINGS = { spyMode: 1, showCategory: true };
 const RESULT_CODES = ['W', 'L', 'P'];
 const U32_MAX = 0xffffffff;
@@ -62,7 +68,22 @@ function emptyState() {
     deck: null, // ilk ihtiyaçta (createGame / resetDeck) üretilir
     game: null,
     lastResult: null,
+    locks: [], // telefon kilitleri: { sid, me, name }, eskiden yeniye
   };
+}
+
+/** Kayıtlı telefon kilitleri: geçersiz kayıtlar atılır, aynı oyun için en yeni kayıt kalır, en çok LOCKS_MAX. */
+function normalizeLocks(x) {
+  const locks = [];
+  if (!Array.isArray(x)) return locks;
+  for (const entry of x) {
+    if (!isObject(entry) || !isU32(entry.sid) || !intInRange(entry.me, 0, MAX_PLAYERS - 1)) continue;
+    const name = typeof entry.name === 'string' ? entry.name : '';
+    const old = locks.findIndex((l) => l.sid === entry.sid);
+    if (old >= 0) locks.splice(old, 1);
+    locks.push({ sid: entry.sid, me: entry.me, name });
+  }
+  return locks.slice(-LOCKS_MAX);
 }
 
 function normalizeNames(x, min, max) {
@@ -204,6 +225,13 @@ function normalizeState(raw) {
   state.deck = normalizeDeck(raw.deck);
   state.game = normalizeGame(raw.game);
   state.lastResult = normalizeResult(raw.lastResult);
+  state.locks = normalizeLocks(raw.locks);
+  // Eski sürümden kalan (kilit listesi olmayan) kayıt: telefondaki oyunun bağı kilit olarak korunur.
+  const g = state.game;
+  if (g && g.mode === 'multi' && !state.locks.some((l) => l.sid === g.config.sid)) {
+    state.locks.push({ sid: g.config.sid, me: g.me, name: g.config.names[g.me] });
+    state.locks = state.locks.slice(-LOCKS_MAX);
+  }
   return state;
 }
 
@@ -291,6 +319,21 @@ export function createStore(storage) {
     }
   }
 
+  /** Bu telefonun `sid` oyunundaki kalıcı bağı ({ sid, me, name }) ya da null. */
+  function findLock(sid) {
+    for (let i = state.locks.length - 1; i >= 0; i--) {
+      if (state.locks[i].sid === sid) return state.locks[i];
+    }
+    return null;
+  }
+
+  /** Telefonu `config` oyununda `me` sırasındaki oyuncuya bağlar. Kayıt en yeni olarak sona yazılır. */
+  function bindPhone(config, me) {
+    state.locks = state.locks.filter((l) => l.sid !== config.sid);
+    state.locks.push({ sid: config.sid, me, name: config.names[me] });
+    if (state.locks.length > LOCKS_MAX) state.locks = state.locks.slice(-LOCKS_MAX);
+  }
+
   function ensureDeck() {
     if (!state.deck) state.deck = { seed: randomSeed64(), cycle: 0, pos: 0, wordsVersion: WORDS_VERSION };
     return state.deck;
@@ -345,7 +388,7 @@ export function createStore(storage) {
       return { pos: deck ? deck.pos : 0, total: WORD_COUNT, cycle: deck ? deck.cycle : 0 };
     },
 
-    /** "Desteyi sıfırla": yeni rastgele tohum, pos 0, cycle 0. Süren oyun kendi destesiyle devam eder. */
+    /** "Desteyi sıfırla": yeni rastgele tohum, pos 0, cycle 0. Süren oyun kendi destesiyle devam eder; telefon kilitleri kalır. */
     resetDeck() {
       sync();
       state.deck = { seed: randomSeed64(), cycle: 0, pos: 0, wordsVersion: WORDS_VERSION };
@@ -405,6 +448,7 @@ export function createStore(storage) {
         seen: {},
         createdAt: Date.now(),
       };
+      if (mode === 'multi') bindPhone(config, hostIndex); // kurucunun telefonu kurucunun ismine bağlanır
       state.recentNames = cleanNames.slice(0, RECENT_NAMES_MAX);
       state.lastSettings = { spyMode: config.spyMode, showCategory: config.showCategory };
       persist();

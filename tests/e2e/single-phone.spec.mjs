@@ -6,7 +6,7 @@ import { computeRound, computeScores } from '../../app/js/core/game.js';
 import { WORDS_VERSION } from '../../app/js/core/wordlist.js';
 import {
   trackErrors, createGame, expectScreen, readGame, readRole, expectRoleHidden, endRound, finishGame, readScoreRows,
-  expectedScoreRows, visibleText, domText, screenOf,
+  expectedScoreRows, visibleText, domText, screenOf, reloadInto,
 } from '../helpers/e2e.mjs';
 
 const NAMES = ['Çağrı', 'Işıl', 'Gülşen', 'İsmail'];
@@ -99,10 +99,7 @@ test.describe('tek telefon modu', () => {
     await player(page, 1).click();
     roles[1] = await holdAndRead(page);
     await expect(page.getByRole('button', { name: 'Yanlış isme dokundum' })).toBeHidden();
-    await page.reload();
-    await expectScreen(page, 'home');
-    await page.getByTestId('home-continue').click();
-    await expectScreen(page, 'pass');
+    await reloadInto(page, 'pass');
     await expect(page.getByTestId('game-round')).toHaveText('1');
     flags = await seenFlags(page);
     expect(flags.map((f) => f.seen), 'yenilemeden sonra bakılmış isimler kilitli').toEqual([true, true, false, false]);
@@ -147,8 +144,7 @@ test.describe('tek telefon modu', () => {
     expect(new Set(shapes).size, 'casus ile diğerleri listede aynı görünür').toBe(1);
 
     // Yenileme: herkes bakmış durumda ilk soran yine görünür, kimse tekrar bakamaz.
-    await page.reload();
-    await page.getByTestId('home-continue').click();
+    await reloadInto(page, 'pass');
     await expect(page.getByTestId('pass-first-asker')).toHaveAttribute('data-index', String(r0.firstAsker));
     expect((await seenFlags(page)).every((f) => f.seen && f.disabled)).toBe(true);
 
@@ -240,11 +236,13 @@ test.describe('tek telefon modu', () => {
     await player(page, 3).click();
     await expect(page.getByTestId('pass-hide')).toBeVisible();
     await expectRoleHidden(page);
-    await page.reload();
+    await reloadInto(page, 'pass');
+    expect((await seenFlags(page)).map((f) => f.seen)).toEqual([false, false, false, false]);
+    await page.getByTestId('game-menu').click();
+    await page.getByRole('menuitem', { name: 'Ana ekran' }).click();
+    await expect(page.getByTestId('home-last-result')).toHaveCount(0);
     await page.getByTestId('home-continue').click();
     await expectScreen(page, 'pass');
-    expect((await seenFlags(page)).map((f) => f.seen)).toEqual([false, false, false, false]);
-    await expect(page.getByTestId('home-last-result')).toHaveCount(0);
     await expect(page.getByTestId('scores-table')).toHaveCount(0);
 
     // "Gizle ve telefonu ver" bakmadan basılırsa da isim kilitlenir (telefon elden çıktı).

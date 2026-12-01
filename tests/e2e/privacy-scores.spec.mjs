@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { computeRound, computeScores } from '../../app/js/core/game.js';
 import {
   NAMES5, PROFILE, contextOptions, trackErrors, createGame, readLinks, decodeLink, expectScreen, peekRole, endRound,
-  finishGame, readScoreRows, expectedScoreRows, expectRoleHidden, visibleText, readGame, readState, screenOf,
+  finishGame, readScoreRows, expectedScoreRows, expectRoleHidden, visibleText, readGame, readState, screenOf, reloadInto,
 } from '../helpers/e2e.mjs';
 
 /** Kurucu + iki oyuncu telefonu (aynı motor, ayrı bağlamlar). */
@@ -233,9 +233,12 @@ test.describe('gizlilik ve skor', () => {
         await expectNoScoreboard(p, `${label} ileri`);
 
         // Yenileme
-        await p.reload();
-        await expectScreen(p, 'home');
+        await reloadInto(p, 'game');
         await expectNoScoreboard(p, `${label} yenileme`);
+        // Yeni sekmede (taze açılış) ana ekran: süren oyunun sonucu yine yok.
+        await p.goto('./');
+        await expectScreen(p, 'home');
+        await expectNoScoreboard(p, `${label} taze açılış`);
         await expect(p.getByTestId('home-last-result')).toHaveCount(0);
 
         // Geçmiş kaydıyla oynama: "scores" ekranı istenirse ana ekrana düşer.
@@ -327,11 +330,7 @@ test.describe('gizlilik ve skor', () => {
       const hostBefore = await readGame(host.page);
 
       for (const phone of phones) {
-        await phone.page.reload();
-        await expectScreen(phone.page, 'home');
-        await expect(phone.page.getByTestId('home-continue')).toBeVisible();
-        await phone.page.getByTestId('home-continue').click();
-        await expectScreen(phone.page, 'game');
+        await reloadInto(phone.page, 'game');
         await expect(phone.page.getByTestId('game-me')).toHaveText(`Bu telefon: ${NAMES5[phone.index]}`);
       }
       await expect(host.page.getByTestId('game-round')).toHaveText('4');

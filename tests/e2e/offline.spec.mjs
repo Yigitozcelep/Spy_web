@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 import { startServer } from '../../tools/serve.mjs';
 import {
   PROFILE, contextOptions, trackErrors, createGame, craftGame, expectScreen, waitForServiceWorker, peekRole, endRound,
-  finishGame, readGame, expectCleanUrl,
+  finishGame, readGame, expectCleanUrl, reloadInto,
 } from '../helpers/e2e.mjs';
 
 // Çevrimdışıyken de konsolda hiçbir hata beklenmez (yok sayılan ileti yok): önbellekte olmayan bir dosya istenirse yakalanır.
@@ -107,9 +107,7 @@ test.describe('çevrimdışı', () => {
       await endRound(page, 'W');
 
       // Oyun sırasında yeniden internetsiz yenileme: oyun yerinde.
-      await page.reload();
-      await expectScreen(page, 'home');
-      await page.getByTestId('home-continue').click();
+      await reloadInto(page, 'game');
       await expect(page.getByTestId('game-round')).toHaveText('2');
       expect((await readGame(page)).results).toEqual({ 0: 'W' });
 
@@ -153,9 +151,7 @@ test.describe('çevrimdışı', () => {
       await app.goOffline();
       await expectNetworkDown(app.context);
 
-      await page.reload();
-      await expectScreen(page, 'home');
-      await page.getByTestId('home-continue').click();
+      await reloadInto(page, 'game');
       await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: Gülşen');
       expect(await peekRole(page)).toEqual(before);
       await page.getByTestId('game-next').click();
@@ -194,9 +190,8 @@ test.describe('çevrimdışı', () => {
       await page.goto(game.links[1]);
       await expectScreen(page, 'game');
       await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: Işıl');
-      await page.reload();
-      await expectScreen(page, 'home');
-      await expect(page.getByTestId('home-continue')).toBeVisible();
+      await reloadInto(page, 'game');
+      await expect(page.getByTestId('game-me')).toHaveText('Bu telefon: Işıl');
       await context.setOffline(false);
     } finally {
       await app.dispose();

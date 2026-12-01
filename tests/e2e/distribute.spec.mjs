@@ -6,7 +6,7 @@ import { scanRgba } from '../helpers/qr-raster.mjs';
 import { decodePng } from '../helpers/png.mjs';
 import { encodeQr } from '../../app/js/core/qr.js';
 import {
-  NAMES5, SHARE_TEXT, trackErrors, createGame, decodeLink, expectScreen, readGame, expectNoHorizontalScroll,
+  NAMES5, SHARE_TEXT, trackErrors, createGame, decodeLink, expectScreen, readGame, expectNoHorizontalScroll, reloadInto,
 } from '../helpers/e2e.mjs';
 
 const card = (page, i) => page.locator(`[data-testid="dist-card"][data-index="${i}"]`);
@@ -140,9 +140,7 @@ test.describe('dağıtım: QR', () => {
     await expect(status(page, 4)).toHaveAttribute('data-scanned', 'true');
 
     // İşaretler kalıcı: yenile → devam et → dağıtım ekranı (oyun henüz başlamadı)
-    await page.reload();
-    await page.getByTestId('home-continue').click();
-    await expectScreen(page, 'distribute');
+    await reloadInto(page, 'distribute');
     await expect(status(page, 4)).toHaveAttribute('data-scanned', 'true');
     await expect(status(page, 0)).toHaveAttribute('data-scanned', 'false');
     expect((await readGame(page)).dist['4']).toEqual({ sent: false, scanned: true });

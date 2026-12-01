@@ -41,6 +41,23 @@ export async function expectScreen(page, name) {
   await expect(page.locator('[data-screen]:not([hidden])')).toHaveCount(1);
 }
 
+/**
+ * Sayfayı yeniler ve `screen` ekranına döner.
+ * Oyun / tek telefon / dağıtım ekranındayken yenilenirse uygulama doğrudan o ekranda açılır; ana ekranda açılırsa
+ * (ör. yeni sekme, ya da geçmiş kaydı olmayan açılış) "Oyuna devam et" ile dönülür. Her iki yol da kabul edilir;
+ * "yenileyince aynı ekranda kal" davranışının kendisi persistence testinde ayrıca, katı biçimde sınanır.
+ */
+export async function reloadInto(page, screen) {
+  await page.reload();
+  const target = screenOf(page, screen);
+  const home = screenOf(page, 'home');
+  await expect(target.or(home)).toBeVisible();
+  if (screen !== 'home' && !(await target.isVisible())) {
+    await page.getByTestId('home-continue').click();
+  }
+  await expectScreen(page, screen);
+}
+
 /** Depodaki durum (tek JSON, spy.v1). */
 export function readState(page) {
   return page.evaluate((key) => {
