@@ -1438,13 +1438,13 @@ button:disabled {
 }
 
 .scores__rank {
-  width: 34px;
+  width: 30px;
   color: var(--muted);
   font-weight: 700;
 }
 
 .scores__num {
-  width: 62px;
+  width: 58px;
 }
 
 .scores thead .scores__name,
@@ -1453,8 +1453,9 @@ button:disabled {
 }
 
 .scores tbody .scores__name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
