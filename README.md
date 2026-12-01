@@ -103,8 +103,9 @@ Tek telefon elden ele dolaşır. Telefonu alan kendi ismine dokunur, rolünü ba
 ## İnternetsiz kullanım ve güncellemeler
 
 - Oyun ilk açılışta tüm dosyalarını telefona indirir. Sonrasında internet olmadan açılır ve oynanır. (Link göndermek için WhatsApp'ın internete ihtiyacı vardır; QR için gerekmez.)
-- Yeni sürüm yayınlandığında ekranda **"Güncelleme var, yenile"** bandı çıkar. **Yenile**'ye dokununca yeni sürüm yüklenir; oyun durumu kaybolmaz.
-- Kelime listesi değiştiyse eski sürümdeki telefonlar yeni oyunun linkini açamaz ve **"Uygulamayı güncelle"** uyarısı görür. Çözüm: internete bağlıyken oyunu açıp güncellemek.
+- Yeni sürüm yayınlandığında ekranda **"Güncelleme var, yenile"** bandı çıkar. **Yenile**'ye dokununca yeni sürüm yüklenir. Bant tur sırasında (oyun ekranında) gösterilmez; turun ortasında kimsenin önüne çıkmaz. Elle denetlemek için: **Ayarlar → Güncellemeleri denetle**.
+- Güncelleme telefondaki verileri silmez: oyun, deste ve son sonuç yerinde kalır. **Tek istisna:** güncelleme kelime listesini değiştirdiyse süren oyun **devam ettirilemez**, çünkü turlar eski listeye göre hesaplanmıştır. Kurucu o oyunu yine de **Oyunu bitir** ile kapatıp skor tablosunu görebilir; sonra yeni oyun kurulur. Bu yüzden güncellemeyi **oyun aralarında** yapmak en iyisidir.
+- Kelime listesi değiştiyse eski sürümdeki telefonlar yeni oyunun linkini açamaz ve **"Uygulamayı güncelle"** uyarısı görür. Çözüm: internete bağlıyken uyarıdaki **Yenile**'ye dokunmak; yeni sürüm indirilir ve sayfa kendiliğinden yenilenir.
 - Tüm veriler (oyun, deste, son sonuç) sadece o telefonun tarayıcısında saklanır. Tarayıcı verilerini silersen onlar da silinir.
 
 ---
@@ -142,10 +143,11 @@ Aynı ağdaki bir telefondan denemek için `HOST=0.0.0.0 npm run serve` kullanab
 
 Kelimeler `app/js/words.js` dosyasında `[id, 'Kelime', kategoriId]` biçiminde durur; kategoriler `app/js/categories.js` dosyasındadır.
 
-1. Yeni kelimeyi **listenin en sonuna**, **sıradaki ID** ile ekle:
+1. Yeni kelimeyi **listenin en sonuna**, **sıradaki boş ID** ile ekle. Sıradaki ID = listedeki son ID + 1. Örneğin son kayıt `[1054, …]` ise yeni kayıt 1055 olur (üçüncü sayı kategori ID'sidir):
    ```js
-   [1001, 'Yeni kelime', 24],
+   [1055, 'Yeni kelime', 24],
    ```
+   Buradaki sayı sadece örnektir; her zaman dosyadaki son ID'ye bak.
 2. Var olan bir kaydın **ID'sini ya da kelimesini asla değiştirme**, kayıt silme, araya kelime ekleme, sıralamayı değiştirme. Paylaşılan linkler ve deste sırası kelime ID'lerine dayanır; `tests/fixtures/words-snapshot.json` anlık görüntüsü bu kuralı testlerde denetler.
 3. Anlık görüntüyü ve service worker'ı güncelle, testleri çalıştır:
    ```bash
@@ -182,12 +184,12 @@ app/                        yayına çıkan tek klasör (statik site)
     game.js                 deste, casus seçimi, ilk soran, puanlar
     codec.js                link kodlama/çözme ve imza
     store.js                telefonda saklanan durum (localStorage)
-    qr.js                   QR kod üretimi
-  js/vendor/                dışarıdan alınan kod (varsa)
+    qr.js                   QR kod üretimi (projenin kendi kodu)
   js/words.js               kelime listesi
   js/categories.js          kategoriler
   js/platform.js            tarayıcı API sarmalayıcıları (paylaşım, pano, titreşim, ekranı açık tutma, yükleme, service worker)
   sw.js                     service worker (çevrimdışı çalışma + güncelleme)
+  404.html                  "Sayfa bulunamadı"; '#' işareti %23 olarak gelmiş linkleri doğru adrese yönlendirir
   manifest.webmanifest      PWA tanımı
   icons/                    uygulama ikonları
 tests/
@@ -212,13 +214,16 @@ Yayına sadece **`app/`** klasörü çıkar. Build adımı yoktur; klasör oldu�
 
 ### 1. GitHub Pages (GitHub Actions ile)
 
-`.github/workflows/ci.yml` her push'ta testleri çalıştırır. Varsayılan dala (main) yapılan push'ta testler **geçerse** `app/` klasörü GitHub Pages'e yayınlanır.
+Site adresi: **<https://yigitozcelep.github.io/Spy_web/>**
 
-Bir kez yapılacak ayar:
+`.github/workflows/ci.yml` her push'ta ve her pull request'te testleri çalıştırır. Yayın **yalnızca varsayılan daldan** (main) yapılır: o dala push yapıldığında ya da iş o dalda elle çalıştırıldığında, testler **geçerse** `app/` klasörü GitHub Pages'e yayınlanır. Başka dallar ve pull request'ler yayınlanmaz.
+
+Pages'in **bir kez** açılması gerekir; açılmadan yayın işi hata verir:
 
 1. GitHub'da depo → **Settings → Pages**.
-2. **Build and deployment → Source: GitHub Actions** seç.
-3. Varsayılan dala bir push yap (ya da **Actions → CI → Run workflow**). İş bitince adres: `https://<kullanıcı-adı>.github.io/Spy_web/`
+2. **Build and deployment** başlığı altında **Source** olarak **"GitHub Actions"** seç. ("Deploy from a branch" değil.)
+3. Varsayılan dala bir push yap ya da **Actions → CI → Run workflow** ile işi varsayılan dalda elle çalıştır.
+4. İş bitince site <https://yigitozcelep.github.io/Spy_web/> adresinde açılır. (Depo başka bir hesaba ya da ada taşınırsa adres `https://<kullanıcı-adı>.github.io/<depo-adı>/` olur.)
 
 **Private depo uyarısı:** GitHub Pages, ücretsiz planda private depolarda kullanılamaz. Bu durumda ya depoyu public yap, ya GitHub Pro/Team kullan, ya da aşağıdaki seçeneklerden birine geç. Pages kullanmayacaksan yayın işinin her seferinde hata vermemesi için: **Settings → Secrets and variables → Actions → Variables → New repository variable** ile `DEPLOY_PAGES` = `false` tanımla. Testler çalışmaya devam eder, yayın adımı atlanır.
 
@@ -256,6 +261,6 @@ Git bağlamadan: **Create → Pages → Upload assets** ile `app` klasörünü d
 
 ## Lisans
 
-Bu proje MIT lisanslıdır.
+`package.json` lisansı MIT olarak bildirir.
 
-Dışarıdan alınan kod: `app/js/vendor/qrcodegen.js` (varsa) — Project Nayuki'nin "QR Code generator library" kütüphanesidir, MIT lisanslıdır; telif ve lisans metni dosyanın başında durur.
+Uygulamada dışarıdan alınmış (vendored) kod yoktur: QR kod üretici de projenin kendi kodudur (`app/js/core/qr.js`). Playwright ve jsQR yalnızca testlerde kullanılan geliştirme bağımlılıklarıdır; yayına çıkan `app/` klasörüne girmezler.

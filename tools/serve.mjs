@@ -70,6 +70,33 @@ function resolveRequestPath(root, rawUrl) {
   return abs;
 }
 
+/** GitHub Pages / Netlify / Cloudflare Pages gibi: bulunamayan adreste kökteki 404.html (varsa) 404 koduyla gönderilir. */
+async function sendNotFound(root, req, res) {
+  const page = path.join(root, '404.html');
+  try {
+    const info = await stat(page);
+    if (info.isFile()) {
+      res.writeHead(404, {
+        'Content-Type': MIME['.html'],
+        'Content-Length': info.size,
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      const stream = createReadStream(page);
+      stream.on('error', () => res.destroy());
+      stream.pipe(res);
+      return;
+    }
+  } catch {
+    /* 404.html yok */
+  }
+  sendText(res, 404, '404 Not Found');
+}
+
 async function handle(root, req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendText(res, 405, '405 Method Not Allowed', { Allow: 'GET, HEAD' });
@@ -88,11 +115,11 @@ async function handle(root, req, res) {
       info = await stat(file);
     }
   } catch {
-    sendText(res, 404, '404 Not Found');
+    await sendNotFound(root, req, res);
     return;
   }
   if (!info.isFile()) {
-    sendText(res, 404, '404 Not Found');
+    await sendNotFound(root, req, res);
     return;
   }
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';

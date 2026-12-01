@@ -4,9 +4,12 @@
  *             başarısız olur ve eski sürüm çalışmaya devam eder. Kendiliğinden skipWaiting YAPMAZ: yeni sürüm
  *             "waiting" durumunda bekler, sayfa "Güncelleme var, yenile" bandını gösterir.
  * - message : { type: 'SKIP_WAITING' } gelince etkinleşir (bkz. js/platform.js → registerServiceWorker).
+ *             { type: 'PROBE' } (+ MessagePort): sunucuya ulaşılıp ulaşılmadığını yoklar, porta { ok } yazar.
  * - activate: bu kapsamın eski önbelleklerini siler, açık sayfaları devralır.
- * - fetch   : aynı kaynaktan GET istekleri önce önbellekten (ignoreSearch: ?query'li adresler de çalışır),
- *             sayfa gezinmeleri bulunamazsa önbellekteki index.html'den karşılanır.
+ * - fetch   : aynı kaynaktan GET istekleri önce önbellekten (ignoreSearch: ?query'li adresler de çalışır).
+ *             Önbellekte olmayan bir SAYFA gezinmesi ağda 404 alırsa ya da ağ yoksa önbellekteki index.html
+ *             verilir (ör. '#' işareti %23 olarak gelmiş link: …/index.html%23j=…; uygulama payload'ı adresten okur).
+ *             Sayfa dışı isteklere (script, resim, fetch) bu yedek UYGULANMAZ.
  *
  * Tüm adresler bu dosyaya göre görelidir; site /Spy_web/ gibi bir alt klasörde de aynen çalışır.
  * Aşağıdaki blok elle düzenlenmez: app/ altında bir dosya değişince `npm run sw` çalıştır.
@@ -112,25 +115,50 @@ async function fromCache(request, url, isNavigation) {
   return null;
 }
 
+async function cachedIndex() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    return (await cache.match(INDEX_URL)) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
 async function respond(request, url) {
   const isNavigation = request.mode === 'navigate';
   const cached = await fromCache(request, url, isNavigation);
   if (cached) return cached;
+  let response = null;
   try {
-    return await fetch(request);
+    response = await fetch(request);
   } catch (err) {
-    if (isNavigation) {
-      // Çevrimdışı ve bilinmeyen bir sayfa adresi: uygulamanın kendisini aç.
-      try {
-        const cache = await caches.open(CACHE_NAME);
-        const index = await cache.match(INDEX_URL);
-        if (index) return index;
-      } catch (err2) {
-        /* yoksay */
-      }
+    response = null;
+  }
+  if (isNavigation && (!response || response.status === 404)) {
+    // Bilinmeyen sayfa adresi (ya da ağ yok): uygulamanın kendisini aç.
+    const index = await cachedIndex();
+    if (index) return index;
+  }
+  // Ağ hatasını sayfaya "ağ hatası" olarak ilet (reddedilen respondWith, Safari'de sayfaya fazladan hata yazar).
+  return response || Response.error();
+}
+
+/** Sunucuya ulaşılıyor mu? (HTTP önbelleğini atlayan küçük bir HEAD isteği; hata sayfanın konsoluna düşmez.) */
+async function probeNetwork() {
+  let timer = 0;
+  try {
+    const init = { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' };
+    if (typeof AbortController === 'function') {
+      const controller = new AbortController();
+      init.signal = controller.signal;
+      timer = setTimeout(() => controller.abort(), 8000);
     }
-    // Ağ hatasını sayfaya "ağ hatası" olarak ilet (reddedilen respondWith, Safari'de sayfaya fazladan hata yazar).
-    return Response.error();
+    const response = await fetch(new Request(new URL('./sw.js', self.location.href).href, init));
+    return !!response && response.ok;
+  } catch (err) {
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -148,7 +176,22 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (data && data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (!data) return;
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (data.type === 'PROBE') {
+    const port = event.ports && event.ports[0];
+    if (!port) return;
+    event.waitUntil(
+      probeNetwork().then((ok) => {
+        try {
+          port.postMessage({ ok });
+        } catch (err) {
+          /* sayfa kapanmış */
+        }
+      }),
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {

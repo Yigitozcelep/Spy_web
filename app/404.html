@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0F1E">
+<meta name="robots" content="noindex">
+<title>Spy — Sayfa bulunamadı</title>
+<!--
+  Bu sayfa uygulama kabuğunun DIŞINDADIR: sunucu (GitHub Pages, Netlify, Cloudflare Pages) var olmayan bir adres
+  istendiğinde bunu gönderir ve adresin kaç klasör derinde olduğu bilinmez. Bu yüzden göreli dosyaya (css/js)
+  bağlanamaz; stil ve küçük betik bilerek satır içidir.
+
+  Asıl işi: '#' işareti yolda %23 olarak gelmiş kişiye özel linkleri (…/index.html%23j=PAYLOAD) kurtarmak.
+  Payload bulunursa doğru adrese (…/index.html#j=PAYLOAD) yönlendirir.
+-->
+<script>
+(function () {
+  var base = '/';
+  try {
+    // GitHub Pages proje sitesi (kullanici.github.io/DEPO/...): site kökü "/DEPO/" olur; diğer barındırmalarda "/".
+    var parts = location.pathname.split('/');
+    if (/\.github\.io$/i.test(location.hostname) && parts.length > 2 && parts[1]) base = '/' + parts[1] + '/';
+  } catch (e) {}
+  window.__spyBase = base;
+  try {
+    // %23 (kodlanmış '#'), '#', '?' ya da '&' ardından gelen j=<base64url>
+    var m = /(?:%23|#|\?|&)j=([A-Za-z0-9_-]+)/.exec(location.href);
+    if (m) {
+      var target = location.origin + base + 'index.html#j=' + m[1];
+      if (target !== location.href) {
+        document.documentElement.className = 'redirecting';
+        location.replace(target);
+      }
+    }
+  } catch (e) {}
+})();
+</script>
+<style>
+  html { background: #0A0F1E; color: #F2F5FA; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+    padding: calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+             calc(24px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 26rem; }
+  .mark { font-size: 15px; font-weight: 700; letter-spacing: .3em; color: #FFB000; margin: 0 0 12px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; }
+  p { margin: 0 0 12px; color: #93A0B8; }
+  a.button {
+    display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+    min-height: 52px; padding: 0 28px; margin-top: 16px; border-radius: 14px;
+    background: #FFB000; color: #0A0F1E; font-weight: 700; text-decoration: none; touch-action: manipulation;
+  }
+  a.button:focus-visible { outline: 3px solid #F2F5FA; outline-offset: 3px; }
+  .when-redirecting { display: none; }
+  .redirecting .when-missing { display: none; }
+  .redirecting .when-redirecting { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <p class="mark">SPY</p>
+  <div class="when-missing">
+    <h1>Sayfa bulunamadı</h1>
+    <p>Bu adreste bir şey yok. Adres eksik ya da hatalı yazılmış olabilir.</p>
+    <p>Sana özel bir oyun linki açmaya çalışıyorsan linkin tamamını kopyala, ana sayfayı aç ve <strong>Linki yapıştır</strong>’a dokun.</p>
+    <a class="button" id="home" href="/">Ana sayfaya git</a>
+  </div>
+  <div class="when-redirecting">
+    <h1>Oyun açılıyor…</h1>
+    <p>Linkin düzeltiliyor, bir saniye.</p>
+  </div>
+</main>
+<script>
+(function () {
+  try {
+    document.getElementById('home').setAttribute('href', window.__spyBase || '/');
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

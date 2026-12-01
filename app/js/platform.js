@@ -25,6 +25,57 @@ function safeCall(fn, ...args) {
 // Sayfa öne geldiğinde güncelleme en sık bu aralıkla aranır. (Her sayfa açılışında tarayıcı zaten kendisi arar;
 // oyun sırasında WhatsApp ↔ oyun arasında gidip gelirken her seferinde ağa çıkmaya gerek yok.)
 const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+// checkForUpdate(): yeni sürümün inip kurulması için beklenen en uzun süre.
+const UPDATE_INSTALL_TIMEOUT_MS = 15 * 1000;
+// checkForUpdate(): "sunucuya ulaşılıyor mu?" yoklamasının yanıtı için beklenen en uzun süre.
+const PROBE_TIMEOUT_MS = 10 * 1000;
+
+let swRegistration = null; // registerServiceWorker() doldurur
+let swReloaded = false;
+let swActivatingWorker = null; // SKIP_WAITING gönderilmiş worker
+
+function getSwContainer() {
+  try {
+    const nav = getNav();
+    if (!hasWindow || !hasDocument || !nav || !('serviceWorker' in nav) || !nav.serviceWorker) return null;
+    return nav.serviceWorker;
+  } catch (err) {
+    return null;
+  }
+}
+
+function reloadOnce() {
+  if (swReloaded) return;
+  swReloaded = true;
+  try {
+    window.location.reload();
+  } catch (err) {
+    /* yoksay */
+  }
+}
+
+/**
+ * Bekleyen ("waiting") worker'a SKIP_WAITING gönderir ve sayfayı controllerchange gelince bir kez yeniler.
+ * Bekleyen worker yoksa (bu arada kendiliğinden etkinleşmişse) yalnızca yeniler.
+ */
+function activateWaitingAndReload(registration) {
+  try {
+    const container = getSwContainer();
+    const waiting = registration && registration.waiting;
+    if (!container || !waiting) {
+      reloadOnce();
+      return;
+    }
+    if (waiting === swActivatingWorker) return; // zaten istendi (çift dokunma)
+    swActivatingWorker = waiting;
+    container.addEventListener('controllerchange', reloadOnce);
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    // Emniyet: controllerchange herhangi bir nedenle gelmezse yine de yenile.
+    setTimeout(reloadOnce, 4000);
+  } catch (err) {
+    reloadOnce();
+  }
+}
 
 /**
  * './sw.js' dosyasını sayfaya göre göreli kaydeder (scope './').
@@ -35,49 +86,16 @@ const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
  */
 export function registerServiceWorker({ onUpdateReady } = {}) {
   try {
-    const nav = getNav();
-    if (!hasWindow || !hasDocument || !nav || !('serviceWorker' in nav) || !nav.serviceWorker) {
-      return Promise.resolve(null);
-    }
+    const container = getSwContainer();
+    if (!container || typeof container.register !== 'function') return Promise.resolve(null);
     if (window.isSecureContext === false) return Promise.resolve(null);
-    const container = nav.serviceWorker;
-    if (typeof container.register !== 'function') return Promise.resolve(null);
 
     let registration = null;
     let lastUpdateCheck = 0;
     let notifiedWorker = null;
-    let applying = false;
-    let reloaded = false;
     const tracked = typeof WeakSet === 'function' ? new WeakSet() : null;
 
-    const reloadOnce = () => {
-      if (reloaded) return;
-      reloaded = true;
-      try {
-        window.location.reload();
-      } catch (err) {
-        /* yoksay */
-      }
-    };
-
-    const apply = () => {
-      if (applying) return;
-      applying = true;
-      try {
-        const waiting = registration && registration.waiting;
-        if (!waiting) {
-          // Bekleyen worker bu arada kendiliğinden etkinleşmiş: yenilemek yeterli.
-          reloadOnce();
-          return;
-        }
-        container.addEventListener('controllerchange', reloadOnce);
-        waiting.postMessage({ type: 'SKIP_WAITING' });
-        // Emniyet: controllerchange herhangi bir nedenle gelmezse yine de yenile.
-        setTimeout(reloadOnce, 4000);
-      } catch (err) {
-        reloadOnce();
-      }
-    };
+    const apply = () => activateWaitingAndReload(registration);
 
     const notifyIfWaiting = () => {
       try {
@@ -85,7 +103,6 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
         // Sayfayı yöneten worker yoksa bu ilk kurulumdur (ya da zorla yenileme): bant gösterilmez.
         if (!waiting || !container.controller || waiting === notifiedWorker) return;
         notifiedWorker = waiting;
-        applying = false;
         safeCall(onUpdateReady, apply);
       } catch (err) {
         /* yoksay */
@@ -102,10 +119,11 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
       check();
     };
 
-    const checkForUpdate = () => {
+    const checkWhenVisible = () => {
       try {
         if (!registration || document.visibilityState !== 'visible') return;
-        if (nav.onLine === false) return; // çevrimdışıyken boşuna ağ hatası üretme
+        const nav = getNav();
+        if (!nav || nav.onLine === false) return; // çevrimdışıyken boşuna ağ hatası üretme
         const now = Date.now();
         if (now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
         lastUpdateCheck = now;
@@ -120,6 +138,7 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
       .register('./sw.js', { scope: './' })
       .then((reg) => {
         registration = reg;
+        swRegistration = reg;
         lastUpdateCheck = Date.now(); // sayfa açılışında tarayıcı güncellemeyi kendisi arar
         // Önceki oturumdan bekleyen bir sürüm olabilir.
         notifyIfWaiting();
@@ -128,12 +147,138 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
         reg.addEventListener('updatefound', () => trackInstalling(reg.installing, !!reg.active));
         // Ana ekrana eklenmiş uygulama günlerce açık kalabilir (sayfa hiç yeniden yüklenmez):
         // öne geldiğinde, son denetimin üzerinden yeterince zaman geçtiyse güncelleme ara.
-        document.addEventListener('visibilitychange', checkForUpdate);
+        document.addEventListener('visibilitychange', checkWhenVisible);
         return reg;
       })
       .catch(() => null);
   } catch (err) {
     return Promise.resolve(null);
+  }
+}
+
+/**
+ * Etkin service worker'a "sunucuya ulaşılıyor mu?" diye sorar (sw.js → PROBE).
+ * İstek worker'ın içinde yapılır; böylece ağ yoksa sayfanın konsoluna hata düşmez
+ * (registration.update() ağ hatasında bazı tarayıcılarda konsola error yazar).
+ */
+function probeServer(registration) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      const worker = registration && registration.active;
+      if (!worker || typeof MessageChannel !== 'function') {
+        finish(true); // yoklanamıyor: doğrudan güncellemeyi dene
+        return;
+      }
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => finish(!!(event && event.data && event.data.ok === true));
+      setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
+      worker.postMessage({ type: 'PROBE' }, [channel.port2]);
+    } catch (err) {
+      finish(false);
+    }
+  });
+}
+
+/** Worker kurulana ("installed" ya da sonrası) kadar bekler. @returns {Promise<boolean>} kuruldu mu */
+function waitUntilInstalled(worker, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = 0;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        worker.removeEventListener('statechange', check);
+      } catch (err) {
+        /* yoksay */
+      }
+      resolve(value);
+    };
+    const check = () => {
+      const state = worker.state;
+      if (state === 'installed' || state === 'activating' || state === 'activated') finish(true);
+      else if (state === 'redundant') finish(false); // kurulum başarısız (bir dosya inemedi)
+    };
+    try {
+      timer = setTimeout(() => finish(false), timeoutMs);
+      worker.addEventListener('statechange', check);
+      check();
+    } catch (err) {
+      finish(false);
+    }
+  });
+}
+
+/**
+ * Yeni sürümü şimdi arar ve varsa hemen uygular ("Güncellemeleri denetle", "Uygulamayı güncelle → Yenile").
+ * - 'unsupported': service worker yok / kayıt yok (ör. güvensiz bağlam)
+ * - 'none'       : sunucudaki sürüm kurulu olanla aynı
+ * - 'updated'    : yeni sürüm kuruldu ve etkinleştiriliyor; sayfa birazdan kendiliğinden bir kez yenilenecek
+ * - 'failed'     : sunucuya ulaşılamadı ya da yeni sürüm ~15 sn içinde kurulamadı
+ * Hata fırlatmaz, konsola error yazmaz.
+ * @returns {Promise<'unsupported'|'none'|'updated'|'failed'>}
+ */
+export async function checkForUpdate() {
+  try {
+    const container = getSwContainer();
+    if (!container) return 'unsupported';
+    let registration = swRegistration;
+    if (!registration && typeof container.getRegistration === 'function') {
+      try {
+        registration = (await container.getRegistration()) || null;
+      } catch (err) {
+        registration = null;
+      }
+    }
+    if (!registration) return 'unsupported';
+
+    // Zaten inmiş, bekleyen bir sürüm varsa ağa gerek yok.
+    if (registration.waiting) {
+      activateWaitingAndReload(registration);
+      return 'updated';
+    }
+
+    // Etkin worker yoksa ilk kurulum sürüyordur: sayfa zaten sunucudaki sürümdür.
+    const hadActive = !!registration.active;
+    let found = null;
+
+    if (!registration.installing) {
+      const nav = getNav();
+      if (nav && nav.onLine === false) return 'failed';
+      if (!(await probeServer(registration))) return 'failed';
+      if (typeof registration.update !== 'function') return 'failed';
+      const onFound = () => {
+        found = registration.installing || found;
+      };
+      registration.addEventListener('updatefound', onFound);
+      try {
+        await registration.update();
+        // Bazı tarayıcılar "installing" alanını update() çözüldükten hemen sonra doldurur.
+        if (!registration.installing && !registration.waiting && !found) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      } catch (err) {
+        return 'failed';
+      } finally {
+        registration.removeEventListener('updatefound', onFound);
+      }
+    }
+
+    const incoming = registration.installing || registration.waiting || found;
+    if (!incoming || !hadActive) return 'none';
+    if (!(await waitUntilInstalled(incoming, UPDATE_INSTALL_TIMEOUT_MS))) return 'failed';
+    // Bekliyorsa SKIP_WAITING gönderir; kendiliğinden etkinleştiyse yalnızca yeniler.
+    activateWaitingAndReload(registration);
+    return 'updated';
+  } catch (err) {
+    return 'failed';
   }
 }
 
