@@ -53,7 +53,7 @@ export const GOLDEN = Object.freeze({
   /** spyPartHash(computeRound, GOLDEN_CONFIG_FIXED, 2000) — 1.0 modülüyle hesaplandı, 1.1'de değişmemeli. */
   spyHashFixed: '5d957e14',
   /** askerHash(computeRound, GOLDEN_CONFIG, 2000) — 1.1 şeması. İlk soran casus ayarından bağımsızdır: iki config aynı değeri verir. */
-  askerHash: '00000000',
+  askerHash: '07dc9d23',
   /** deckOrderHash(deckOrder, GOLDEN_CONFIG.deckSeed, cycle, wordCount) */
   deckHashes: Object.freeze([
     Object.freeze({ cycle: 0, wordCount: 97, hash: '7371ab65' }),
@@ -65,7 +65,7 @@ export const GOLDEN = Object.freeze({
   firstSpiesRandom: Object.freeze(['4+5+6', '0+2', '2+5', '0+6', '0']),
   firstSpiesFixed: Object.freeze(['2+5+6', '1+3+4', '0+2+6', '2+5+6', '1+3+6']),
   /** computeRound(GOLDEN_CONFIG, 0..13).firstAsker — iki tam blok (7 oyuncu), 1.1 şeması. */
-  firstAskers: Object.freeze([]),
+  firstAskers: Object.freeze([6, 5, 3, 0, 1, 4, 2, 0, 2, 3, 6, 4, 5, 1]),
   /** deckOrder(GOLDEN_CONFIG.deckSeed, 0, 10) */
   deckOrder10: Object.freeze([2, 8, 4, 6, 9, 5, 7, 0, 1, 3]),
 });

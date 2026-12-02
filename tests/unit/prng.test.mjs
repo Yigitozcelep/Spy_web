@@ -201,7 +201,7 @@ describe('game.js çekiliş sırası sözleşmedeki gibi', () => {
     }
   });
 
-  test('sabit mod: makeRng(gameSeed[0], gameSeed[1], r, ROUND_TAG) → casuslar (karıştır, ilk k, artan sırala) → ilk soran', (t) => {
+  test('sabit mod: makeRng(gameSeed[0], gameSeed[1], r, ROUND_TAG) → casuslar (karıştır, ilk k, artan sırala)', (t) => {
     if (ROUND_TAG === undefined) {
       t.skip('ROUND_TAG dışa aktarılmamış');
       return;
@@ -213,22 +213,20 @@ describe('game.js çekiliş sırası sözleşmedeki gibi', () => {
           const rng = makeRng(config.gameSeed[0], config.gameSeed[1], r, ROUND_TAG);
           const seats = shuffleInPlace(Array.from({ length: n }, (_, i) => i), rng);
           const spies = seats.slice(0, k).sort((a, b) => a - b);
-          const firstAsker = boundedInt(rng, n);
           const info = game.computeRound(config, r);
           assert.deepEqual(info.spies, spies, `n=${n}, k=${k}, tur ${r}: casuslar`);
-          assert.equal(info.firstAsker, firstAsker, `n=${n}, k=${k}, tur ${r}: ilk soran`);
         }
       }
     }
   });
 
-  test('Random mod: önce casus sayısı çekilir (ağırlıklı), sonra casuslar, sonra ilk soran', (t) => {
+  test('Random mod: önce casus sayısı çekilir (ağırlıklı), sonra casuslar', (t) => {
     if (ROUND_TAG === undefined) {
       t.skip('ROUND_TAG dışa aktarılmamış');
       return;
     }
     // Casus sayısı çekilişinin ayrıntısı (kümülatif tablo) sözleşmede yok; burada yalnızca sıra denetlenir:
-    // ilk çekilişten SONRA kalan üreteç durumu casusları ve ilk soranı açıklamalı.
+    // ilk çekilişten SONRA kalan üreteç durumu casusları açıklamalı.
     const n = 6;
     const config = baseConfig({ names: namesOf(n), spyMode: 0 });
     const total = game.spyWeights(n).reduce((a, b) => a + b, 0);
@@ -239,7 +237,27 @@ describe('game.js çekiliş sırası sözleşmedeki gibi', () => {
       const seats = shuffleInPlace(Array.from({ length: n }, (_, i) => i), rng);
       const spies = seats.slice(0, info.spyCount).sort((a, b) => a - b);
       assert.deepEqual(info.spies, spies, `tur ${r}: casuslar`);
-      assert.equal(info.firstAsker, boundedInt(rng, n), `tur ${r}: ilk soran`);
     }
+  });
+
+  test('ilk soran tur RNG sinden ÇEKİLMEZ: ayrı etiketle (ASKER_TAG) blok permütasyonundan gelir', (t) => {
+    const ASKER_TAG = prng.ASKER_TAG ?? game.ASKER_TAG;
+    if (ASKER_TAG === undefined || ROUND_TAG === undefined || DECK_TAG === undefined) {
+      t.skip('ASKER_TAG / ROUND_TAG / DECK_TAG dışa aktarılmamış');
+      return;
+    }
+    assert.ok(isU32(ASKER_TAG));
+    assert.notEqual(ASKER_TAG, ROUND_TAG);
+    assert.notEqual(ASKER_TAG, DECK_TAG);
+    // 1.0 şeması (casuslardan sonra boundedInt(rng, n)) artık geçerli değil: uzun bir dizide en az bir fark olmalı.
+    const n = 6;
+    const config = baseConfig({ names: namesOf(n), spyMode: 1 });
+    let differs = 0;
+    for (let r = 0; r < 200; r++) {
+      const rng = makeRng(config.gameSeed[0], config.gameSeed[1], r, ROUND_TAG);
+      shuffleInPlace(Array.from({ length: n }, (_, i) => i), rng);
+      if (boundedInt(rng, n) !== game.computeRound(config, r).firstAsker) differs++;
+    }
+    assert.ok(differs > 100, `ilk soran hâlâ tur RNG sinden çekiliyor gibi (200 turda yalnızca ${differs} fark)`);
   });
 });

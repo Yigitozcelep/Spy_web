@@ -16,7 +16,7 @@ describe('boş telefon', () => {
     assert.equal(store.getGame(), null);
     assert.equal(store.getLastResult(), null);
     assert.deepEqual(store.getRecentNames(), []);
-    assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true });
+    assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true, showSpyCount: true });
     assert.deepEqual(store.getDeckInfo(), { pos: 0, total: WORD_COUNT, cycle: 0 });
   });
 
@@ -56,6 +56,8 @@ describe('createGame', () => {
     assert.deepEqual(c.names, namesOf(5));
     assert.equal(c.spyMode, 3);
     assert.equal(c.showCategory, false);
+    assert.strictEqual(c.showSpyCount, true, 'verilmezse sabit modda açık');
+    assert.deepEqual(Object.keys(c).sort(), ['deckCycle', 'deckSeed', 'deckStart', 'gameSeed', 'names', 'showCategory', 'showSpyCount', 'sid', 'spyMode', 'v', 'wordsVersion']);
     assert.deepStrictEqual(store.getGame(), g);
     // Dağıtım işaretleri: kurucunun kendisi için kart yok; diğerleri işaretsiz başlar.
     for (const i of [0, 1, 3, 4]) {
@@ -123,17 +125,17 @@ describe('createGame', () => {
     const store = createStore(storage);
     store.createGame(multi({ names: ['Çağrı', 'Işıl', 'Gülşen', 'İsmail'], spyMode: 0, showCategory: false }));
     assert.deepEqual(store.getRecentNames(), ['Çağrı', 'Işıl', 'Gülşen', 'İsmail']);
-    assert.deepEqual(store.getLastSettings(), { spyMode: 0, showCategory: false });
+    assert.deepEqual(store.getLastSettings(), { spyMode: 0, showCategory: false, showSpyCount: false });
     const reloaded = createStore(storage);
     assert.deepEqual(reloaded.getRecentNames(), ['Çağrı', 'Işıl', 'Gülşen', 'İsmail']);
-    assert.deepEqual(reloaded.getLastSettings(), { spyMode: 0, showCategory: false });
+    assert.deepEqual(reloaded.getLastSettings(), { spyMode: 0, showCategory: false, showSpyCount: false });
     // Oyun bitse de hatırlanır.
     reloaded.finishGame();
     assert.deepEqual(createStore(storage).getRecentNames(), ['Çağrı', 'Işıl', 'Gülşen', 'İsmail']);
     // 12 oyunculu oyun: en çok 12 isim.
     reloaded.createGame(multi({ names: MAX_NAMES, spyMode: 11 }));
     assert.deepEqual(reloaded.getRecentNames(), MAX_NAMES);
-    assert.deepEqual(reloaded.getLastSettings(), { spyMode: 11, showCategory: true });
+    assert.deepEqual(reloaded.getLastSettings(), { spyMode: 11, showCategory: true, showSpyCount: true });
   });
 
   test('linkle gelen oyun son isimleri / ayarları değiştirmez', () => {
@@ -141,7 +143,94 @@ describe('createGame', () => {
     const phone = createStore(createFakeStorage());
     phone.importLink({ config: host.config, me: 1 });
     assert.deepEqual(phone.getRecentNames(), []);
-    assert.deepEqual(phone.getLastSettings(), { spyMode: 1, showCategory: true });
+    assert.deepEqual(phone.getLastSettings(), { spyMode: 1, showCategory: true, showSpyCount: true });
+  });
+});
+
+describe('"casus sayısı gösterilsin" ayarı (showSpyCount)', () => {
+  test('verilmezse varsayılan spyMode > 0: sabit → açık, Random → kapalı (multi ve tek telefon)', () => {
+    for (const mode of ['multi', 'single']) {
+      const base = { names: namesOf(5), me: mode === 'multi' ? 0 : null, showCategory: true, mode };
+      for (let k = 1; k <= 4; k++) {
+        const g = createStore(createFakeStorage()).createGame({ ...base, spyMode: k });
+        assert.strictEqual(g.config.showSpyCount, true, `${mode}, sabit ${k}`);
+      }
+      const random = createStore(createFakeStorage()).createGame({ ...base, spyMode: 0 });
+      assert.strictEqual(random.config.showSpyCount, false, `${mode}, Random`);
+    }
+  });
+
+  test('açıkça verilen değer aynen kullanılır (dört birleşim) ve yenilemeden sonra da durur', () => {
+    for (const spyMode of [0, 2]) {
+      for (const showSpyCount of [true, false]) {
+        const storage = createFakeStorage();
+        const store = createStore(storage);
+        const g = store.createGame(multi({ spyMode, showSpyCount }));
+        const ctx = `spyMode=${spyMode}, showSpyCount=${showSpyCount}`;
+        assert.strictEqual(g.config.showSpyCount, showSpyCount, ctx);
+        assert.deepEqual(store.getLastSettings(), { spyMode, showCategory: true, showSpyCount }, ctx);
+        const reloaded = createStore(storage);
+        assert.strictEqual(reloaded.getGame().config.showSpyCount, showSpyCount, ctx);
+        assert.deepEqual(reloaded.getLastSettings(), { spyMode, showCategory: true, showSpyCount }, ctx);
+        // Oyun bitince de son ayar hatırlanır.
+        reloaded.finishGame();
+        assert.deepEqual(createStore(storage).getLastSettings(), { spyMode, showCategory: true, showSpyCount }, ctx);
+      }
+    }
+  });
+
+  test('linkle gelen oyun kurucunun ayarını taşır; bu telefonun son ayarlarını değiştirmez', () => {
+    for (const [spyMode, showSpyCount] of [[0, true], [3, false]]) {
+      const host = createStore(createFakeStorage()).createGame(multi({ spyMode, showSpyCount }));
+      const storage = createFakeStorage();
+      const phone = createStore(storage);
+      const res = phone.importLink({ config: host.config, me: 2 });
+      assert.equal(res.status, 'ok');
+      assert.strictEqual(res.game.config.showSpyCount, showSpyCount);
+      assert.strictEqual(createStore(storage).getGame().config.showSpyCount, showSpyCount);
+      assert.deepEqual(phone.getLastSettings(), { spyMode: 1, showCategory: true, showSpyCount: true });
+    }
+  });
+
+  test('alanı olmayan eski kayıt (1.0 ile yazılmış depo) hatasız yüklenir; varsayılan spyMode > 0 uygulanır', () => {
+    for (const spyMode of [0, 2]) {
+      const storage = createFakeStorage();
+      const s1 = createStore(storage);
+      const created = s1.createGame(multi({ spyMode }));
+      s1.setRound(0);
+      s1.setResult(0, 'W');
+      // 1.0 biçimi: showSpyCount hiçbir yerde yok.
+      const state = JSON.parse(storage.getItem(STORAGE_KEY));
+      const strip = (node) => {
+        if (!node || typeof node !== 'object') return 0;
+        let count = 0;
+        if (!Array.isArray(node) && 'showSpyCount' in node) {
+          delete node.showSpyCount;
+          count++;
+        }
+        for (const v of Object.values(node)) count += strip(v);
+        return count;
+      };
+      assert.ok(strip(state) >= 1, 'depoda showSpyCount alanı bulunmalıydı');
+      storage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+      let s2;
+      assert.doesNotThrow(() => {
+        s2 = createStore(storage);
+      });
+      const g = s2.getGame();
+      assert.ok(g, `spyMode=${spyMode}: eski kayıtlı oyun kaybolmamalı`);
+      assert.equal(g.config.sid, created.config.sid);
+      assert.deepEqual(g.results, { 0: 'W' });
+      assert.strictEqual(g.config.showSpyCount, spyMode > 0, `spyMode=${spyMode}: eski davranış korunur`);
+      const settings = s2.getLastSettings();
+      assert.equal(settings.spyMode, spyMode);
+      assert.equal(typeof settings.showSpyCount, 'boolean');
+      assert.strictEqual(settings.showSpyCount, spyMode > 0);
+      // Oyun sürdürülebilir ve bitirilebilir.
+      assert.doesNotThrow(() => s2.setRound(1));
+      assert.doesNotThrow(() => s2.finishGame());
+    }
   });
 });
 
@@ -170,7 +259,8 @@ describe('dönen nesneler kopyadır', () => {
     assert.deepEqual(store.getRecentNames(), namesOf(5));
     const settings = store.getLastSettings();
     settings.spyMode = 9;
-    assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true });
+    settings.showSpyCount = false;
+    assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true, showSpyCount: true });
     const deck = store.getDeckInfo();
     deck.pos = 500;
     assert.equal(store.getDeckInfo().pos, 0);
@@ -311,7 +401,7 @@ describe('localStorage yoksa / bozuksa', () => {
       assert.equal(store.getGame(), null, `depo: ${junk}`);
       assert.equal(store.getLastResult(), null, `depo: ${junk}`);
       assert.deepEqual(store.getRecentNames(), [], `depo: ${junk}`);
-      assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true }, `depo: ${junk}`);
+      assert.deepEqual(store.getLastSettings(), { spyMode: 1, showCategory: true, showSpyCount: true }, `depo: ${junk}`);
       assert.deepEqual(store.getDeckInfo(), { pos: 0, total: WORD_COUNT, cycle: 0 }, `depo: ${junk}`);
       // Sonra normal çalışır ve depoyu onarır.
       const g = store.createGame(multi());

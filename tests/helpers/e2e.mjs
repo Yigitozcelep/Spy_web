@@ -95,18 +95,23 @@ export async function expectCleanUrl(page) {
  * Ana ekrandan oyun kurar. multi → dağıtım ekranında, single → pass ekranında biter.
  * existingGame: telefonda oyun varken "Yeni oyun kurulsun mu?" onayını geçer.
  */
-export async function createGame(page, { mode = 'multi', names = NAMES5, me = 0, spyMode = 1, showCategory = true, existingGame = false, navigate = true } = {}) {
+export async function createGame(page, { mode = 'multi', names = NAMES5, me = 0, spyMode = 1, showCategory = true, showSpyCount, existingGame = false, navigate = true } = {}) {
   if (navigate) await page.goto('./');
   await expectScreen(page, 'home');
   await page.getByTestId(mode === 'multi' ? 'home-multi' : 'home-single').click();
   if (existingGame) await page.getByTestId('new-game-yes').click();
   await expectScreen(page, 'setup');
-  await fillSetup(page, { mode, names, me, spyMode, showCategory });
+  await fillSetup(page, { mode, names, me, spyMode, showCategory, showSpyCount });
   await page.getByTestId('setup-submit').click();
   await expectScreen(page, mode === 'multi' ? 'distribute' : 'pass');
 }
 
-export async function fillSetup(page, { mode = 'multi', names, me = 0, spyMode = 1, showCategory = true }) {
+/**
+ * showSpyCount verilmezse "Casus sayısı gösterilsin" anahtarına dokunulmaz: seçilen casus modunun varsayılanı
+ * geçerli olur (sabit → açık, Random → kapalı). Verilirse casus modu seçildikten SONRA ayarlanır
+ * (mod Random ↔ sabit değişince anahtar varsayılana döndüğü için).
+ */
+export async function fillSetup(page, { mode = 'multi', names, me = 0, spyMode = 1, showCategory = true, showSpyCount }) {
   const inputs = page.getByTestId('setup-name-input');
   await expect(inputs.first()).toBeVisible();
   let count = await inputs.count();
@@ -136,6 +141,12 @@ export async function fillSetup(page, { mode = 'multi', names, me = 0, spyMode =
   const sw = page.getByTestId('setup-show-category');
   if ((await sw.isChecked()) !== showCategory) await sw.click();
   expect(await sw.isChecked()).toBe(showCategory);
+  if (showSpyCount !== undefined) {
+    const count = page.getByTestId('setup-show-spy-count');
+    if ((await count.isChecked()) !== showSpyCount) await count.click();
+    expect(await count.isChecked()).toBe(showSpyCount);
+    await expect(count).toHaveAttribute('aria-checked', String(showSpyCount));
+  }
 }
 
 /** Dağıtım ekranındaki her kartın linkini QR katmanından okur: { oyuncuSırası: link }. Kartları işaretlemez. */
@@ -163,8 +174,9 @@ export async function decodeLink(link) {
 }
 
 /** Node'da (arayüz olmadan) yeni bir oyun ve tüm oyuncuların linklerini üretir. */
-export async function craftGame(baseURL, { names = NAMES5, spyMode = 1, showCategory = true, patch } = {}) {
-  let config = newGameConfig({ names, spyMode, showCategory, deck: undefined });
+export async function craftGame(baseURL, { names = NAMES5, spyMode = 1, showCategory = true, showSpyCount, patch } = {}) {
+  // showSpyCount verilmezse sözleşme varsayılanı (spyMode > 0) geçerlidir.
+  let config = newGameConfig({ names, spyMode, showCategory, showSpyCount, deck: undefined });
   if (patch) config = { ...config, ...patch };
   const base = new URL('index.html', baseURL).href;
   const links = [];
