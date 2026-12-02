@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { computeRound, computeScores } from '../../app/js/core/game.js';
 import {
   NAMES5, PROFILE, contextOptions, trackErrors, createGame, readLinks, decodeLink, expectScreen, peekRole, endRound,
-  finishGame, readScoreRows, expectedScoreRows, expectRoleHidden, visibleText, readGame, readState, screenOf, reloadInto,
+  finishGame, readScoreRows, expectedScoreRows, expectRoleHidden, visibleText, readGame, readState, screenOf, reloadInto, ensureScreen,
 } from '../helpers/e2e.mjs';
 
 /** Kurucu + iki oyuncu telefonu (aynı motor, ayrı bağlamlar). */
@@ -236,10 +236,13 @@ test.describe('gizlilik ve skor', () => {
         await reloadInto(p, 'game');
         await expectNoScoreboard(p, `${label} yenileme`);
         // Yeni sekmede (taze açılış) ana ekran: süren oyunun sonucu yine yok.
-        await p.goto('./');
-        await expectScreen(p, 'home');
-        await expectNoScoreboard(p, `${label} taze açılış`);
-        await expect(p.getByTestId('home-last-result')).toHaveCount(0);
+        const fresh = await p.context().newPage();
+        await fresh.goto('./');
+        await expectScreen(fresh, 'home');
+        await expect(fresh.getByTestId('home-continue')).toBeVisible();
+        await expectNoScoreboard(fresh, `${label} taze açılış`);
+        await expect(fresh.getByTestId('home-last-result')).toHaveCount(0);
+        await fresh.close();
 
         // Geçmiş kaydıyla oynama: "scores" ekranı istenirse ana ekrana düşer.
         await p.evaluate(() => {
@@ -255,9 +258,7 @@ test.describe('gizlilik ve skor', () => {
         await expectNoScoreboard(p, `${label} #scores`);
         await p.goto('./?screen=scores');
         await expectNoScoreboard(p, `${label} ?screen=scores`);
-        await expectScreen(p, 'home');
-        await p.getByTestId('home-continue').click();
-        await expectScreen(p, 'game');
+        await ensureScreen(p, 'game');
         // Kurucu iki tur bitirdi (3. turda); oyuncu kendi telefonunda hâlâ 1. turda.
         await expect(p.getByTestId('game-round')).toHaveText(phone.isHost ? '3' : '1');
       }

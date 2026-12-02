@@ -16,44 +16,51 @@ function canVibrateQuietly() {
   return true;
 }
 
+/** Uzun kelime / kategori sabit boyutlu karta sığsın diye yazı boyu sınıfı (kart boyutu hiç değişmez). */
+function sizeClass(text, base) {
+  const len = String(text ?? '').length;
+  if (len > 16) return `${base} ${base}--xlong`;
+  if (len > 10) return `${base} ${base}--long`;
+  return base;
+}
+
+function categoryBlock(category) {
+  return h(
+    'div',
+    { class: 'role__cat' },
+    h('span', { class: 'role__cat-label', text: 'Kategori' }),
+    h('span', { class: String(category).length > 24 ? 'role__cat-name role__cat-name--long' : 'role__cat-name', testid: 'role-category', text: category }),
+  );
+}
+
+// Casus ve casus olmayan kartı AYNI görünür (zemin, çerçeve, yazı rengi, boyut): masanın öbür
+// ucundan bakan biri kartın renginden rol çıkaramaz. Yalnızca içindeki yazı farklıdır.
 function fillRole(content, view) {
   content.dataset.spy = String(!!view.isSpy);
+  const hasCategory = view.category !== null && view.category !== undefined;
   if (view.isSpy) {
     content.appendChild(h('div', { class: 'role__eyebrow', text: 'Rolün' }));
-    content.appendChild(h('div', { class: 'role__spy', testid: 'role-spy-label', text: 'Sen casussun' }));
-    if (view.category !== null && view.category !== undefined) {
-      content.appendChild(
-        h(
-          'div',
-          { class: 'role__cat' },
-          h('span', { class: 'role__cat-label', text: 'Kategori' }),
-          h('span', { class: 'role__cat-name', testid: 'role-category', text: view.category }),
-        ),
-      );
-    } else {
-      content.appendChild(h('div', { class: 'role__note', text: 'Kelimeyi ve kategoriyi bilmiyorsun.' }));
-    }
+    content.appendChild(h('div', { class: 'role__word role__word--long', testid: 'role-spy-label', text: 'Sen casussun' }));
+    if (hasCategory) content.appendChild(categoryBlock(view.category));
+    else content.appendChild(h('div', { class: 'role__note', text: 'Kelimeyi ve kategoriyi bilmiyorsun.' }));
   } else {
     content.appendChild(h('div', { class: 'role__eyebrow', text: 'Kelime' }));
-    content.appendChild(h('div', { class: 'role__word', testid: 'role-word', text: view.word ?? '' }));
-    if (view.category !== null && view.category !== undefined) {
-      content.appendChild(
-        h(
-          'div',
-          { class: 'role__cat' },
-          h('span', { class: 'role__cat-label', text: 'Kategori' }),
-          h('span', { class: 'role__cat-name', testid: 'role-category', text: view.category }),
-        ),
-      );
-    }
+    content.appendChild(h('div', { class: sizeClass(view.word, 'role__word'), testid: 'role-word', text: view.word ?? '' }));
+    if (hasCategory) content.appendChild(categoryBlock(view.category));
   }
 }
 
+/** Parmağın titremesi kartın kenarında rolü kapatmasın: bu kadar piksel dışarı taşma hoş görülür. */
+const EDGE_SLOP = 6;
+
 /**
- * @param {{ getView: () => (import('../core/game.js').RoleView | null), onReveal?: () => void }} options
+ * @param {{ getView: () => (import('../core/game.js').RoleView | null), onReveal?: () => void, armDelay?: number }} options
+ *   armDelay (ms): kart ekrana geldikten sonraki bu süre içinde başlayan basış hemen göstermez; süre dolduğunda
+ *   parmak hâlâ basılıysa gösterir. Böylece bir önceki ekrandaki çift dokunuşun ikinci dokunuşu rolü
+ *   "bir an gösterip" kapatamaz (tek telefon modunda isim, rol görünür görünmez kilitlenir).
  * @returns {{ el: HTMLElement, conceal(): void, destroy(): void }}
  */
-export function createRoleCard({ getView, onReveal }) {
+export function createRoleCard({ getView, onReveal, armDelay = 0 }) {
   const content = h('div', { class: 'role-card__face role-card__back', testid: 'role-content', hidden: true, 'aria-hidden': 'true' });
   const front = h(
     'div',
@@ -76,6 +83,27 @@ export function createRoleCard({ getView, onReveal }) {
   );
 
   let shown = false;
+  let armed = armDelay <= 0;
+  let pressed = false; // kart henüz hazır değilken başlayan ve süren basış
+  let armTimer = 0;
+  if (!armed) {
+    armTimer = setTimeout(() => {
+      armed = true;
+      if (pressed) {
+        pressed = false;
+        reveal();
+      }
+    }, armDelay);
+  }
+
+  /** Basış başladı: kart hazırsa göster, değilse hazır olana kadar "basılı" diye not et. */
+  function press() {
+    if (!armed) {
+      pressed = true;
+      return;
+    }
+    reveal();
+  }
 
   function reveal() {
     if (shown) return;
@@ -103,6 +131,7 @@ export function createRoleCard({ getView, onReveal }) {
   }
 
   function conceal() {
+    pressed = false;
     if (!shown && content.hidden && !content.firstChild) return;
     shown = false;
     content.replaceChildren();
@@ -129,16 +158,23 @@ export function createRoleCard({ getView, onReveal }) {
     card.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.cancelable) e.preventDefault();
-      reveal();
+      press();
     });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) {
       card.addEventListener(type, conceal);
     }
     card.addEventListener('pointermove', (e) => {
-      if (!shown) return;
+      if (!shown && !pressed) return;
       // Dokunmatikte parmak kartın dışına kayarsa pointerleave gelmez; elle kontrol et.
       const rect = card.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) conceal();
+      if (
+        e.clientX < rect.left - EDGE_SLOP ||
+        e.clientX > rect.right + EDGE_SLOP ||
+        e.clientY < rect.top - EDGE_SLOP ||
+        e.clientY > rect.bottom + EDGE_SLOP
+      ) {
+        conceal();
+      }
     });
     // iOS: uzun basışta büyüteç / seçim balonu çıkmasın (pointer olayları yine gelir).
     card.addEventListener(
@@ -154,7 +190,7 @@ export function createRoleCard({ getView, onReveal }) {
       'touchstart',
       (e) => {
         if (e.cancelable) e.preventDefault();
-        reveal();
+        press();
       },
       { passive: false },
     );
@@ -162,7 +198,7 @@ export function createRoleCard({ getView, onReveal }) {
     card.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      reveal();
+      press();
     });
     card.addEventListener('mouseup', conceal);
     card.addEventListener('mouseleave', conceal);
@@ -176,7 +212,7 @@ export function createRoleCard({ getView, onReveal }) {
   card.addEventListener('keydown', (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      if (!e.repeat) reveal();
+      if (!e.repeat) press();
     }
   });
   card.addEventListener('keyup', (e) => {
@@ -193,6 +229,7 @@ export function createRoleCard({ getView, onReveal }) {
   document.addEventListener('visibilitychange', globalHide);
 
   function destroy() {
+    clearTimeout(armTimer);
     conceal();
     window.removeEventListener('blur', globalHide);
     window.removeEventListener('pagehide', globalHide);

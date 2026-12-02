@@ -45,6 +45,31 @@ export function settingsScreen(ctx) {
       },
     });
 
+    // Güncelleme: yeni sürüm aranır; bulunursa kurulup sayfa yenilenir, yoksa "zaten güncel" denir.
+    let updating = false;
+    const updateBtn = button('Güncellemeleri denetle ve yenile', {
+      kind: 'quiet',
+      onClick: async () => {
+        if (updating) return;
+        updating = true;
+        const label = updateBtn.querySelector('.btn__label');
+        const original = label.textContent;
+        label.textContent = 'Güncelleniyor…';
+        updateBtn.disabled = true;
+        let outcome = 'none';
+        try {
+          outcome = await ctx.runUpdate();
+        } catch {
+          outcome = 'none';
+        }
+        if (outcome !== 'none') return; // sayfa yenileniyor
+        updating = false;
+        label.textContent = original;
+        updateBtn.disabled = false;
+        ctx.toast('Uygulama zaten güncel');
+      },
+    });
+
     root.append(
       topBar({
         left: iconButton('back', 'Geri', { onClick: () => ctx.navigate(from === 'settings' ? 'home' : from) }),
@@ -96,7 +121,7 @@ export function settingsScreen(ctx) {
           class: 'hint',
           text: 'Aynı oyundaki tüm telefonlarda bu sürüm aynı olmalı. Farklıysa uygulamayı yenileyin.',
         }),
-        button('Güncellemeleri denetle ve yenile', { kind: 'quiet', onClick: () => ctx.reloadApp() }),
+        updateBtn,
       ),
     );
   };

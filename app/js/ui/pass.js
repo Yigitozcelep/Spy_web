@@ -6,6 +6,9 @@ import { createRoleCard } from './hold.js';
 import { endRoundFlow, finishGameFlow } from './roundend.js';
 import { computeRound, roleFor } from '../core/game.js';
 
+/** Rol ekranı açıldıktan sonra bu süre boyunca dokunuşlar işlenmez (çift dokunuş koruması). */
+const ARM_MS = 400;
+
 export function passScreen(ctx) {
   return function render(root) {
     const { store } = ctx;
@@ -17,6 +20,7 @@ export function passScreen(ctx) {
     /** @type {{ kind: 'list' } | { kind: 'role', index: number, revealed: boolean }} */
     let view = { kind: 'list' };
     let card = null;
+    let flowOpen = false; // tur sonu / oyun sonu diyaloğu açıkken ikinci kez tetiklenmesin
 
     function dropCard() {
       if (card) {
@@ -35,6 +39,24 @@ export function passScreen(ctx) {
         game = store.markSeen(game.round, index);
       } catch {
         /* yoksay */
+      }
+    }
+
+    async function runFlow(flow) {
+      if (flowOpen) return;
+      flowOpen = true;
+      try {
+        const done = await flow({ sid: config.sid, round: game.round });
+        if (done && ctx.current === 'pass') {
+          const fresh = store.getGame();
+          if (fresh && fresh.config.sid === config.sid) {
+            game = fresh;
+            view = { kind: 'list' };
+            draw();
+          }
+        }
+      } finally {
+        flowOpen = false;
       }
     }
 
@@ -95,6 +117,7 @@ export function passScreen(ctx) {
               type: 'button',
               class: 'pass-player',
               testid: 'pass-player',
+              title: name,
               disabled: isSeen ? true : undefined,
               dataset: { index: i, seen: isSeen },
               onClick: () => {
@@ -142,21 +165,13 @@ export function passScreen(ctx) {
           button('Turu bitir', {
             kind: 'primary',
             testid: 'pass-end-round',
-            onClick: async () => {
-              const done = await endRoundFlow(ctx, game.round);
-              if (done && ctx.current === 'pass') {
-                const fresh = store.getGame();
-                if (fresh) {
-                  game = fresh;
-                  view = { kind: 'list' };
-                  draw();
-                }
-              }
-            },
+            onClick: () => runFlow((at) => endRoundFlow(ctx, at)),
           }),
         );
       }
-      actions.appendChild(button('Oyunu bitir', { kind: 'ghost', testid: 'game-finish', onClick: () => finishGameFlow(ctx) }));
+      actions.appendChild(
+        button('Oyunu bitir', { kind: 'ghost', testid: 'game-finish', onClick: () => runFlow((at) => finishGameFlow(ctx, at)) }),
+      );
       parts.push(actions);
       root.replaceChildren(...parts.filter(Boolean));
     }
@@ -165,25 +180,53 @@ export function passScreen(ctx) {
       const index = view.index;
       const name = config.names[index];
       const current = view;
+      const round = game.round;
+      // Yerleşim rol görünürken DEĞİŞMEZ: düğme gizlenirken yeri korunur (visibility), kart yerinden oynamaz.
+      // Kart parmağın altından kayarsa rol kapanır ve isim kilitli kalırdı.
+      // Listedeki isme çift dokunulursa ikinci dokunuş bu ekrandaki düğmelere / karta düşebilir:
+      // ekran açıldıktan sonraki ARM_MS boyunca dokunuşlar işlenmez (CSS: .is-arming → pointer-events: none).
+      const openedAt = Date.now();
+      const tooEarly = () => Date.now() - openedAt < ARM_MS;
+      const wrongBtn = button('Yanlış isme dokundum', {
+        kind: 'ghost',
+        onClick: () => {
+          if (tooEarly() || current.revealed) return;
+          view = { kind: 'list' };
+          draw();
+        },
+      });
       card = createRoleCard({
-        getView: () => roleFor(config, game.round, index),
+        // Listedeki isme çift dokunulduysa ikinci dokunuş kartı "bir an" açıp ismi kilitlemesin.
+        armDelay: ARM_MS,
+        getView: () => roleFor(config, round, index),
         onReveal: () => {
           // Rol bir kez göründüyse isim bu tur için kilitlenir (sayfa yenilense bile).
           if (!current.revealed) {
             current.revealed = true;
             markSeen(index);
-            wrongBtn.hidden = true;
+            wrongBtn.classList.add('is-invisible');
+            wrongBtn.disabled = true;
+            wrongBtn.setAttribute('aria-hidden', 'true');
           }
         },
       });
-      const wrongBtn = button('Yanlış isme dokundum', {
-        kind: 'ghost',
-        onClick: () => {
-          if (current.revealed) return;
-          view = { kind: 'list' };
-          draw();
-        },
-      });
+      const actions = h(
+        'div',
+        { class: 'actions is-arming' },
+        button('Gizle ve telefonu ver', {
+          kind: 'primary',
+          testid: 'pass-hide',
+          onClick: () => {
+            if (tooEarly()) return;
+            if (card) card.conceal();
+            markSeen(index);
+            view = { kind: 'list' };
+            draw();
+          },
+        }),
+        wrongBtn,
+      );
+      setTimeout(() => actions.classList.remove('is-arming'), ARM_MS);
       root.replaceChildren(
         header(),
         roundBadge(),
@@ -197,21 +240,7 @@ export function passScreen(ctx) {
         h('div', { class: 'round-info' }, spyCountLine()),
         h('div', { class: 'grow' }),
         card.el,
-        h(
-          'div',
-          { class: 'actions' },
-          button('Gizle ve telefonu ver', {
-            kind: 'primary',
-            testid: 'pass-hide',
-            onClick: () => {
-              if (card) card.conceal();
-              markSeen(index);
-              view = { kind: 'list' };
-              draw();
-            },
-          }),
-          wrongBtn,
-        ),
+        actions,
       );
     }
 

@@ -14,6 +14,7 @@ export function gameScreen(ctx) {
     const config = game.config;
     const isHost = game.role === 'host';
     const me = game.me;
+    let flowOpen = false; // tur sonu / oyun sonu diyaloğu açıkken ikinci kez tetiklenmesin
 
     const roundEl = h('span', { class: 'round__num', testid: 'game-round' });
     const prevBtn = iconButton('prev', 'Önceki tur', { testid: 'game-prev', cls: 'round__arrow', onClick: () => go(-1) });
@@ -25,17 +26,19 @@ export function gameScreen(ctx) {
         : null;
     const playersEl = h('ol', { class: 'players', testid: 'game-players' });
     const playerEls = config.names.map((name, i) =>
-      h('li', { class: `player${i === me ? ' is-me' : ''}`, testid: 'game-player', dataset: { index: i } }, h('span', { class: 'player__name', text: name })),
+      h(
+        'li',
+        // title: dar ekranda kısaltılan (…) uzun ismin tamamı yine erişilebilir olsun.
+        { class: `player${i === me ? ' is-me' : ''}`, testid: 'game-player', title: name, dataset: { index: i } },
+        h('span', { class: 'player__name', text: name }),
+      ),
     );
     playersEl.append(...playerEls);
     const resultNote = isHost ? h('p', { class: 'result-note', hidden: true }) : null;
 
+    // Kart, EKRANDA YAZAN turun rolünü gösterir (depodaki tur başka sekmede değişmiş olsa bile).
     const card = createRoleCard({
-      getView: () => {
-        const current = store.getGame();
-        if (!current) return null;
-        return roleFor(current.config, current.round, current.me);
-      },
+      getView: () => roleFor(config, game.round, me),
     });
 
     function go(delta) {
@@ -62,6 +65,24 @@ export function gameScreen(ctx) {
         const code = game.results ? game.results[r] : undefined;
         resultNote.hidden = !code;
         resultNote.textContent = code ? `Bu turun kayıtlı sonucu: ${RESULT_LABELS[code]}` : '';
+      }
+    }
+
+    async function runFlow(flow) {
+      if (flowOpen) return;
+      flowOpen = true;
+      card.conceal();
+      try {
+        const done = await flow({ sid: config.sid, round: game.round });
+        if (done && ctx.current === 'game') {
+          const fresh = store.getGame();
+          if (fresh && fresh.config.sid === config.sid) {
+            game = fresh;
+            draw();
+          }
+        }
+      } finally {
+        flowOpen = false;
       }
     }
 
@@ -102,25 +123,12 @@ export function gameScreen(ctx) {
             button('Turu bitir', {
               kind: 'primary',
               testid: 'game-end-round',
-              onClick: async () => {
-                card.conceal();
-                const done = await endRoundFlow(ctx, game.round);
-                if (done && ctx.current === 'game') {
-                  const fresh = store.getGame();
-                  if (fresh) {
-                    game = fresh;
-                    draw();
-                  }
-                }
-              },
+              onClick: () => runFlow((at) => endRoundFlow(ctx, at)),
             }),
             button('Oyunu bitir', {
               kind: 'ghost',
               testid: 'game-finish',
-              onClick: () => {
-                card.conceal();
-                finishGameFlow(ctx);
-              },
+              onClick: () => runFlow((at) => finishGameFlow(ctx, at)),
             }),
           )
         : h('p', { class: 'hint hint--center', text: 'Tur bitince kurucu sonucu kaydeder. Sonraki tur için oku kullan.' }),

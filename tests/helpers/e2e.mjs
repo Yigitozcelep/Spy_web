@@ -38,7 +38,7 @@ export const screenOf = (page, name) => page.locator(`[data-screen="${name}"]`);
 /** Yalnızca `name` ekranı görünür. */
 export async function expectScreen(page, name) {
   await expect(screenOf(page, name)).toBeVisible();
-  await expect(page.locator('[data-screen]:not([hidden])')).toHaveCount(1);
+  await expect(page.locator('section[data-screen]:not([hidden])')).toHaveCount(1);
 }
 
 /**
@@ -49,10 +49,23 @@ export async function expectScreen(page, name) {
  */
 export async function reloadInto(page, screen) {
   await page.reload();
-  const target = screenOf(page, screen);
-  const home = screenOf(page, 'home');
-  await expect(target.or(home)).toBeVisible();
-  if (screen !== 'home' && !(await target.isVisible())) {
+  const visible = page.locator('section[data-screen]:not([hidden])');
+  await expect(visible).toHaveCount(1);
+  const shown = await visible.getAttribute('data-screen');
+  if (shown !== screen) {
+    expect(shown, `yenilemeden sonra "${screen}" ya da ana ekran bekleniyordu`).toBe('home');
+    await page.getByTestId('home-continue').click();
+  }
+  await expectScreen(page, screen);
+}
+
+/** Görünen ekran `screen` değilse (ana ekrandaysa) "Oyuna devam et" ile oraya döner. */
+export async function ensureScreen(page, screen) {
+  const visible = page.locator('section[data-screen]:not([hidden])');
+  await expect(visible).toHaveCount(1);
+  const shown = await visible.getAttribute('data-screen');
+  if (shown !== screen) {
+    expect(shown, `"${screen}" ya da ana ekran bekleniyordu`).toBe('home');
     await page.getByTestId('home-continue').click();
   }
   await expectScreen(page, screen);
@@ -226,6 +239,34 @@ export async function expectNoHorizontalScroll(page, label = '') {
   }));
   expect(m.doc, `${label}: yatay taşma (scrollWidth ${m.doc} > innerWidth ${m.inner})`).toBeLessThanOrEqual(m.inner);
   expect(m.body, `${label}: body yatay taşıyor (${m.body} > ${m.inner})`).toBeLessThanOrEqual(m.inner);
+}
+
+/**
+ * `action` sürerken (ör. kart çevirme geçişi) her karede sayfa genişliğini örnekler; hiçbir karede yatay taşma olmamalı.
+ * Geçiş sırasındaki anlık taşma, ekranın yana kaymasına yol açar ve tek kare ölçümle yakalanamaz.
+ */
+export async function expectNoOverflowDuring(page, action, label = '') {
+  await page.evaluate(() => {
+    window.__ovf = { max: 0, running: true };
+    const tick = () => {
+      const w = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      if (w > window.__ovf.max) window.__ovf.max = w;
+      if (window.__ovf.running) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await action();
+  // Geçişin (≤ 0,3 sn) tamamı örneklensin: birkaç kare daha bekle.
+  await page.evaluate(() => new Promise((resolve) => {
+    let frames = 0;
+    const wait = () => (++frames >= 24 ? resolve() : requestAnimationFrame(wait));
+    requestAnimationFrame(wait);
+  }));
+  const result = await page.evaluate(() => {
+    window.__ovf.running = false;
+    return { max: window.__ovf.max, inner: window.innerWidth };
+  });
+  expect(result.max, `${label}: geçiş sırasında yatay taşma (en çok ${result.max} > ${result.inner})`).toBeLessThanOrEqual(result.inner);
 }
 
 /** Kurucu: turu bitirir (W/L/P) ve sıradaki tura geçildiğini bekler. screen: 'game' | 'pass' */

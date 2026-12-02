@@ -1,7 +1,7 @@
 // Dağıtım ekranı (kurucu, multi): kurucu hariç her oyuncuya QR / link.
 
 import { h, button, icon, iconButton, topBar } from './dom.js';
-import { confirmDialog, showDialog } from './overlay.js';
+import { confirmDialog, showDialog, registerOverlay, DIALOG_ARM_MS } from './overlay.js';
 import { encodeLink, baseUrlFor } from '../core/codec.js';
 import { encodeQr, qrToSvg } from '../core/qr.js';
 import { shareOrCopy } from '../platform.js';
@@ -30,6 +30,8 @@ export function distributeScreen(ctx) {
     const links = new Map(); // oyuncu sırası -> link
     const statusEls = new Map();
     let qrOverlay = null;
+    let unregisterQr = () => {};
+    let qrBusy = false; // "QR göster" akışı sürerken (onay / üretim) ikinci kez başlamasın
     let disposed = false;
 
     const baseUrl = baseUrlFor();
@@ -77,10 +79,22 @@ export function distributeScreen(ctx) {
       if (qrOverlay) {
         qrOverlay.remove();
         qrOverlay = null;
+        unregisterQr();
+        unregisterQr = () => {};
       }
     }
 
     async function showQr(i) {
+      if (qrBusy || qrOverlay) return;
+      qrBusy = true;
+      try {
+        await openQr(i);
+      } finally {
+        qrBusy = false;
+      }
+    }
+
+    async function openQr(i) {
       const name = config.names[i];
       if (distOf(i).scanned) {
         const yes = await confirmDialog({
@@ -107,7 +121,10 @@ export function distributeScreen(ctx) {
         return;
       }
       closeQr();
-      qrOverlay = h(
+      // Çift dokunuşun ikinci dokunuşu "Okuttu"ya düşmesin: katman açıldıktan kısa süre sonra dokunuş alır.
+      const openedAt = Date.now();
+      const tooEarly = () => Date.now() - openedAt < DIALOG_ARM_MS;
+      const overlay = (qrOverlay = h(
         'div',
         { class: 'qr-overlay', testid: 'qr-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': `${name} için QR kod` },
         h(
@@ -127,16 +144,28 @@ export function distributeScreen(ctx) {
               class: 'btn btn--block btn--dark',
               testid: 'qr-done',
               onClick: () => {
+                if (tooEarly()) return;
                 closeQr();
                 mark(i, { scanned: true });
               },
             },
             h('span', { class: 'btn__label', text: 'Okuttu' }),
           ),
-          h('button', { type: 'button', class: 'btn btn--block btn--plain', text: 'Okutmadan kapat', onClick: closeQr }),
+          h('button', {
+            type: 'button',
+            class: 'btn btn--block btn--plain',
+            text: 'Okutmadan kapat',
+            onClick: () => {
+              if (!tooEarly()) closeQr();
+            },
+          }),
         ),
-      );
-      ctx.overlayRoot.appendChild(qrOverlay);
+      ));
+      overlay.classList.add('is-arming');
+      setTimeout(() => overlay.classList.remove('is-arming'), DIALOG_ARM_MS);
+      ctx.overlayRoot.appendChild(overlay);
+      // Geri tuşu QR'ı kapatır (okutuldu diye işaretlemeden); ekran değişmez.
+      unregisterQr = registerOverlay(closeQr);
     }
 
     async function share(i) {

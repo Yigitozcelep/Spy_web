@@ -8,7 +8,8 @@ import { WORDS } from '../../app/js/words.js';
 import { CATEGORIES } from '../../app/js/categories.js';
 import { WORDS_VERSION } from '../../app/js/core/wordlist.js';
 import {
-  PROFILE, contextOptions, trackErrors, craftGame, createGame, expectScreen, expectNoHorizontalScroll, endRound, finishGame,
+  PROFILE, contextOptions, trackErrors, craftGame, createGame, expectScreen, expectNoHorizontalScroll, expectNoOverflowDuring,
+  endRound, finishGame,
 } from '../helpers/e2e.mjs';
 
 // 12 karakterlik, foldKey ile benzersiz, en geniş harflerden (W, M, Ğ, Ş…) isimler.
@@ -176,10 +177,13 @@ for (const vp of VIEWPORTS) {
         await card.scrollIntoViewIfNeeded();
         const box = await card.boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await expect(page.getByTestId('role-content')).toHaveAttribute('aria-hidden', 'false');
+        // Kart çevrilirken de (geçişin her karesinde) taşma olmamalı.
+        await expectNoOverflowDuring(page, async () => {
+          await page.mouse.down();
+          await expect(page.getByTestId('role-content')).toHaveAttribute('aria-hidden', 'false');
+        }, 'oyun (kart açılırken)');
         await check(page, 'oyun (kart açık)');
-        await page.mouse.up();
+        await expectNoOverflowDuring(page, () => page.mouse.up(), 'oyun (kart kapanırken)');
         await page.getByTestId('game-end-round').click();
         await expect(page.getByTestId('result-spy-won')).toBeVisible();
         await check(page, 'tur sonu diyaloğu');

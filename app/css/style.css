@@ -963,25 +963,28 @@ button:disabled {
   counter-increment: player;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   min-height: 40px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .player::before {
   content: counter(player);
   flex: none;
-  width: 18px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 700;
-  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
@@ -997,17 +1000,10 @@ button:disabled {
   border-color: var(--accent);
 }
 
-.player.is-first::after {
-  content: '?';
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+/* İlk soruyu soran: sıra numarası kehribar daire olur (isim için yer kaybı yok). */
+.player.is-first::before {
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 13px;
   font-weight: 900;
 }
 
@@ -1019,14 +1015,16 @@ button:disabled {
 
 /* ---------- Basılı tut ve gör kartı ---------- */
 
+/* Kartın boyutu SABİTTİR: gizliyken de açıkken de, her ekran boyunda aynı. Rol görünürken hiçbir şey
+   yer değiştirmez (kart parmağın altından kaymaz). En uzun kelime + en uzun kategori bu boyuta sığar. */
 .role-card {
   position: relative;
   flex: none;
   width: 100%;
-  height: 196px;
+  height: 212px;
   border-radius: 20px;
   cursor: pointer;
-  perspective: 900px;
+  /* Bilerek perspective YOK: perspektifli çevirmede kart dönerken kenarları ekranın dışına taşar. */
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -1061,10 +1059,11 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 16px;
+  gap: 4px;
+  padding: 12px 14px;
   border-radius: 20px;
   text-align: center;
+  overflow: hidden;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
@@ -1088,19 +1087,17 @@ button:disabled {
   font-size: 14px;
 }
 
+/* Arka yüz casus için de, casus olmayan için de BİREBİR aynı görünür (zemin, çerçeve, yazı rengi):
+   uzaktan bakan biri kartın renginden rolü anlayamaz. Yalnızca yazı farklıdır. */
 .role-card__back {
   border: 2px solid var(--accent);
   background: var(--surface-2);
+  color: var(--text);
   transform: rotateX(180deg);
 }
 
-.role-card__back[data-spy='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 .role__eyebrow {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.24em;
   margin-right: -0.24em;
@@ -1113,13 +1110,15 @@ button:disabled {
   font-size: 34px;
   font-weight: 900;
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-.role__spy {
-  font-size: 34px;
-  font-weight: 900;
-  line-height: 1.1;
+.role__word--long {
+  font-size: 29px;
+}
+
+.role__word--xlong {
+  font-size: 25px;
 }
 
 .role__cat {
@@ -1127,12 +1126,12 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  margin-top: 6px;
+  margin-top: 4px;
   max-width: 100%;
 }
 
 .role__cat-label {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.2em;
   margin-right: -0.2em;
@@ -1141,14 +1140,19 @@ button:disabled {
 }
 
 .role__cat-name {
+  max-width: 100%;
   font-size: 17px;
   font-weight: 700;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.role__cat-name--long {
+  font-size: 15.5px;
 }
 
 .role__note {
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 15px;
   font-weight: 600;
   opacity: 0.8;
@@ -1591,6 +1595,23 @@ button:disabled {
   outline: none;
 }
 
+/* Açıldıktan hemen sonra dokunuş almaz: çift dokunuşun ikinci dokunuşu, parmağın altına kayan
+   düğmeye basmış sayılmasın (süre overlay.js → DIALOG_ARM_MS). Örtü dokunuşu yutar. */
+.overlay.is-arming .dialog,
+.is-arming .btn {
+  pointer-events: none;
+}
+
+.is-invisible {
+  visibility: hidden;
+}
+
+.dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .dialog__title {
   font-size: 21px;
   font-weight: 800;
@@ -1717,9 +1738,6 @@ button:disabled {
 @media (max-height: 640px) {
   .round__num {
     font-size: 60px;
-  }
-  .role-card {
-    height: 168px;
   }
 }
 

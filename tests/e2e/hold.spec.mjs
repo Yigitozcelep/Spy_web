@@ -3,7 +3,9 @@
 
 import { test, expect } from '@playwright/test';
 import { roleFor, computeRound } from '../../app/js/core/game.js';
-import { trackErrors, craftGame, expectScreen, expectRoleHidden, readRole, peekRole, createGame } from '../helpers/e2e.mjs';
+import {
+  trackErrors, craftGame, expectScreen, expectRoleHidden, readRole, peekRole, createGame, contextOptions, PROFILE,
+} from '../helpers/e2e.mjs';
 
 const ME = 1;
 
@@ -232,6 +234,77 @@ test.describe('basılı tut ve gör', () => {
     expect(css).toMatch(/-webkit-touch-callout:\s*none/);
     expect(css).toMatch(/-webkit-user-select:\s*none/);
     expect(browserName).toMatch(/chromium|webkit/);
+  });
+
+  test('casusun kartı ile casus olmayanın kartı uzaktan ayırt edilemez: zemin, çerçeve, renk ve boyut aynı; yalnızca yazı farklı', async ({ page, browser, browserName, baseURL }) => {
+    // Kategori açık: iki kart da "başlık + büyük yazı + kategori" düzeninde.
+    const game = await craftGame(baseURL, { spyMode: 1, showCategory: true });
+    const r0 = computeRound(game.config, 0);
+    const spy = r0.spies[0];
+    const innocent = [0, 1, 2, 3, 4].find((i) => i !== spy);
+    const look = async (index) => {
+      const context = await browser.newContext(contextOptions(PROFILE[browserName], { baseURL }));
+      const p = await context.newPage();
+      await p.goto(game.links[index]);
+      await expectScreen(p, 'game');
+      const card = p.getByTestId('role-card');
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.down();
+      await expect(p.getByTestId('role-content')).toHaveAttribute('aria-hidden', 'false');
+      // Çevirme geçişi bitsin.
+      await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+      const info = await p.evaluate(() => {
+        const pick = (el) => {
+          const cs = getComputedStyle(el);
+          return {
+            classes: [...el.classList].sort().join(' '),
+            background: cs.backgroundColor,
+            backgroundImage: cs.backgroundImage,
+            color: cs.color,
+            border: `${cs.borderTopColor} ${cs.borderTopWidth} ${cs.borderTopStyle}`,
+            shadow: cs.boxShadow,
+            outline: `${cs.outlineColor} ${cs.outlineStyle} ${cs.outlineWidth}`,
+            width: Math.round(el.getBoundingClientRect().width),
+            height: Math.round(el.getBoundingClientRect().height),
+          };
+        };
+        const card = document.querySelector('[data-testid="role-card"]');
+        const content = document.querySelector('[data-testid="role-content"]');
+        const main = content.querySelector('[data-testid="role-word"], [data-testid="role-spy-label"]');
+        const cat = content.querySelector('[data-testid="role-category"]');
+        const mcs = getComputedStyle(main);
+        return {
+          isSpy: content.dataset.spy,
+          card: pick(card),
+          content: pick(content),
+          inner: pick(card.firstElementChild),
+          mainColor: mcs.color,
+          mainWeight: mcs.fontWeight,
+          categoryColor: cat ? getComputedStyle(cat).color : null,
+          childCount: content.children.length,
+          text: content.textContent,
+        };
+      });
+      await p.mouse.up();
+      await context.close();
+      return info;
+    };
+    const a = await look(spy);
+    const b = await look(innocent);
+    expect(a.isSpy).toBe('true');
+    expect(b.isSpy).toBe('false');
+    expect(a.text).toContain('Sen casussun');
+    expect(b.text).toContain(r0.word);
+    // Görünüş: birebir aynı.
+    expect(a.card, 'kartın görünüşü').toEqual(b.card);
+    expect(a.content, 'kart yüzünün görünüşü').toEqual(b.content);
+    expect(a.inner).toEqual(b.inner);
+    expect(a.mainColor, 'ana yazının rengi').toBe(b.mainColor);
+    expect(a.mainWeight).toBe(b.mainWeight);
+    expect(a.categoryColor).toBe(b.categoryColor);
+    expect(a.childCount, 'aynı sayıda satır').toBe(b.childCount);
   });
 
   test('klavye: boşluk / Enter basılıyken görünür, bırakınca gizlenir', async ({ page, baseURL }) => {
