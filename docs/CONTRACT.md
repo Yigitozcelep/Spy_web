@@ -383,3 +383,31 @@ Gizlilik kuralları (test edilir):
   güncelleme bandı oyun sırasında gösterilmez; casus ve casus olmayan kartı aynı görünür (yalnızca metin farklı);
   ek test kimlikleri: `confirm-yes`, `confirm-no`, `locked-ok`, `link-error-ok`, `update-required-reload`, `update-required-close`,
   `update-required-finish`, `update-required-leave`.
+
+## 14. Sürüm 1.1 değişiklikleri (ürün sahibinin iki yeni isteği)
+
+### 14.1 İlk soran ardışık turlarda asla aynı kişi olmaz
+Amaç: "İlk soruyu soran" senkron kontrolüdür; bir tur geride/ileride kalan telefon hemen fark edilmelidir.
+`computeRound` içinde ilk soran artık tur RNG'sinden ÇEKİLMEZ (tur RNG'sinin çekiliş sırası: casus sayısı, casuslar). Yeni tanım (n = oyuncu sayısı):
+
+- `ASKER_TAG` yeni bir alan ayrımı sabitidir (`prng.js`, DECK_TAG ve ROUND_TAG'den farklı).
+- Blok `k = floor(r / n)` (tamsayı), blok içi sıra `j = r % n`.
+- `raw(k) = shuffleInPlace([0, 1, …, n-1], makeRng(gameSeed[0], gameSeed[1], k, ASKER_TAG))`.
+- `perm(k) = raw(k)`; ancak `k > 0` ve `raw(k)[0] === raw(k-1)[n-1]` ise `perm(k)`'nin 0. ve 1. öğeleri yer değiştirir.
+  (n ≥ 3 olduğundan son öğe hiç değişmez; bu yüzden `raw(k-1)[n-1]` = `perm(k-1)[n-1]` ve hesap O(1)'dir, özyineleme yoktur.)
+- `firstAsker(r) = perm(k)[j]`.
+
+Sonuç: (a) ardışık iki turda ilk soran hiçbir zaman aynı değildir (blok sınırı dahil); (b) her n turluk blokta herkes tam bir kez ilk sorar.
+Sadece tamsayı aritmetiği; `roundsHash` girdisi biçimi aynı kalır (wordIndex, casus sayısı, casuslar, firstAsker).
+
+### 14.2 "Casus sayısı gösterilsin" ayarı
+- `GameConfig.showSpyCount: boolean` eklendi. Link bayrak baytı: **bit5 = showSpyCount** (bit6-7 = 0 kalır; biçim sürümü 1 değişmez).
+- `RoleView.spyCountShown = config.showSpyCount ? o turun gerçek casus sayısı : null` — hem sabit hem Random modda geçerli.
+  Yani Random + gösterim açıkken herkes "Bu turda N casus var" görür (N turdan tura değişir); gösterim kapalıyken sabit modda bile sayı hiçbir yerde yazmaz.
+- `newGameConfig({ names, spyMode, showCategory, showSpyCount, deck })`, `store.createGame({ names, me, spyMode, showCategory, showSpyCount, mode })`.
+  `showSpyCount` verilmezse varsayılan `spyMode > 0` (sabit → açık, Random → kapalı): eski davranış korunur.
+- `store.getLastSettings()` → `{ spyMode, showCategory, showSpyCount }`; kayıt yoksa `{ spyMode: 1, showCategory: true, showSpyCount: true }`.
+- UI: kurulumda yeni anahtar, `data-testid="setup-show-spy-count"` (rol `switch`, `aria-checked`). Varsayılan: sabit modda açık, Random'da kapalı;
+  kullanıcı casus modunu Random ↔ sabit arasında değiştirince anahtar o modun varsayılanına döner, kullanıcı sonra elle değiştirebilir.
+  Son kullanılan ayar bir sonraki kurulumda hazır gelir. `game-spy-count` öğesi yalnızca `role.spyCountShown !== null` iken görünür
+  (oyun ve pass ekranları); metin: "Bu turda N casus var".

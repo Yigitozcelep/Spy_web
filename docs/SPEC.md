@@ -138,3 +138,7 @@ E2E testler (Playwright; her senaryo iki profilde koşsun: Chromium + Pixel 7 ve
 - navigator.vibrate ve wakeLock yokken hiçbir hata çıkmasın.
 - İlk yüklemeden sonra internetsiz yenileme çalışsın.
 - 360px, 375×667 ve çentikli iPhone boyutlarında yatay kaydırma olmasın, konsolda hata çıkmasın.
+
+## Sonradan eklenen istekler
+- İlk soruyu ardışık turlarda aynı kişi sormasın: bir telefon farklı turdaysa "ilk soran" farkından anlaşılabilsin.
+- "Casus sayısı gösterilsin" kurulumda seçilebilsin: istenirse her turda casus sayısı görünsün (Random modda da), istenirse hiç görünmesin (sabit modda da).
