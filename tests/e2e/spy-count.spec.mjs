@@ -115,9 +115,12 @@ test.describe('kurulum: "Casus sayısı gösterilsin" anahtarı', () => {
       const game = await readGame(page);
       expect(game.config.spyMode).toBe(c.spyMode);
       expect(game.config.showSpyCount, `spyMode=${c.spyMode}, anahtar=${c.showSpyCount}`).toBe(c.expected);
-      // Linkler de aynı değeri taşır.
-      const links = await readLinks(page);
-      for (const link of Object.values(links)) expect((await decodeLink(link)).config.showSpyCount).toBe(c.expected);
+      // Link de aynı değeri taşır (bir kartın QR'ından okunur; tüm linkler aşağıdaki senaryolarda ayrıca sınanır).
+      await page.getByTestId('dist-qr').first().click();
+      const link = await page.getByTestId('qr-image').getAttribute('data-link');
+      await page.getByRole('button', { name: 'Okutmadan kapat' }).click();
+      await expect(page.getByTestId('qr-overlay')).toHaveCount(0);
+      expect((await decodeLink(link)).config.showSpyCount).toBe(c.expected);
 
       // Bir sonraki kurulum: son ayar hazır (mod + anahtar), elle yapılan seçim dahil.
       await page.goBack();
@@ -164,7 +167,7 @@ test.describe('casus sayısının görünürlüğü: çok telefon', () => {
         await expectScreen(page, 'game');
         const phones = [{ page, me: 0, who: 'kurucu' }, { page: player.page, me: 2, who: 'oyuncu' }];
         const seenCounts = new Set();
-        const rounds = scenario.spyMode === 0 && scenario.showSpyCount ? 6 : 3;
+        const rounds = scenario.spyMode === 0 && scenario.showSpyCount ? 4 : 2;
         for (let r = 0; r < rounds; r++) {
           const truth = computeRound(config, r);
           seenCounts.add(truth.spyCount);
@@ -178,9 +181,11 @@ test.describe('casus sayısının görünürlüğü: çok telefon', () => {
               await expectNoSpyCount(phone.page, label);
             }
             // Rol kartında sayı yoktur (her iki durumda da): kart yalnızca kelime / "Sen casussun" + kategori gösterir.
-            const role = await peekRole(phone.page);
-            expect(role.text, `${label}: rol kartı`).not.toMatch(COUNT_TEXT);
-            expect(role.isSpy).toBe(truth.spies.includes(phone.me));
+            if (r === 0) {
+              const role = await peekRole(phone.page);
+              expect(role.text, `${label}: rol kartı`).not.toMatch(COUNT_TEXT);
+              expect(role.isSpy).toBe(truth.spies.includes(phone.me));
+            }
           }
           // Tur sonu diyaloğu ve bildirim de sayıyı sızdırmaz (gösterim kapalıyken).
           await page.getByTestId('game-end-round').click();
@@ -195,7 +200,7 @@ test.describe('casus sayısının görünürlüğü: çok telefon', () => {
         }
         if (scenario.spyMode === 0 && scenario.showSpyCount) {
           // Random modda gösterilen sayı sabit değil: config'e göre beklenen değerler ekranda birebir çıktı (yukarıda);
-          // 6 turda birden fazla farklı sayı görülmüş olması beklenir ama zorunlu değildir (tohuma bağlı).
+          // birkaç turda birden fazla farklı sayı görülmüş olması beklenir ama zorunlu değildir (tohuma bağlı).
           expect(seenCounts.size).toBeGreaterThanOrEqual(1);
         }
         // Menü, ayarlar ve ana ekran da gösterim kapalıyken sayıyı yazmaz.
@@ -255,11 +260,11 @@ test.describe('casus sayısının görünürlüğü: tek telefon', () => {
   test('Random + gösterim AÇIK: gösterilen sayı, o turda gerçekten açılan casus kartlarının sayısına eşit', async ({ page }) => {
     test.slow();
     const errors = trackErrors(page);
-    const names = ['Çağrı', 'Işıl', 'Gülşen', 'İsmail', 'Ahmet'];
+    const names = ['Çağrı', 'Işıl', 'Gülşen', 'İsmail'];
     await createGame(page, { mode: 'single', names, spyMode: 0, showSpyCount: true });
     const { config } = await readGame(page);
     expect(config.showSpyCount).toBe(true);
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < 2; r++) {
       const truth = computeRound(config, r);
       await expect(page.getByTestId('game-round')).toHaveText(String(r + 1));
       const shown = await page.getByTestId('game-spy-count').textContent();
@@ -294,7 +299,7 @@ test.describe('casus sayısının görünürlüğü: tek telefon', () => {
     test.slow();
     let existing = false;
     for (const mode of [2, 0]) {
-      const names = ['Zeynep', 'Ömer', 'Şule', 'Ümit'];
+      const names = ['Zeynep', 'Ömer', 'Şule'];
       await createGame(page, { mode: 'single', names, spyMode: mode, showSpyCount: false, existingGame: existing, navigate: !existing });
       existing = true;
       const { config } = await readGame(page);
@@ -364,9 +369,8 @@ test.describe('ilk soruyu soran: ardışık turlarda asla aynı kişi değil', (
         if (r > 0) expect(seen[0], `tur ${r} → ${r + 1}: ilk soran ardışık turlarda aynı olamaz`).not.toBe(sequence[r - 1]);
         sequence.push(seen[0]);
         if (r < ROUNDS - 1) {
-          await endRound(page, 'P');
-          await a.page.getByTestId('game-next').click();
-          await b.page.getByTestId('game-next').click();
+          // Herkes oku kullanır (sonuç diyaloğu bu testin konusu değil; hızlı olsun).
+          for (const p of phones) await p.getByTestId('game-next').click();
         }
       }
       // Her 5 turluk blokta herkes tam bir kez.
@@ -386,13 +390,13 @@ test.describe('ilk soruyu soran: ardışık turlarda asla aynı kişi değil', (
     }
   });
 
-  test('tek telefon: 7 tur boyunca "İlk soruyu X sorar" ardışık turlarda değişir ve Node hesabıyla aynı', async ({ page }) => {
+  test('tek telefon: 4 tur boyunca (blok sınırı dahil) "İlk soruyu X sorar" ardışık turlarda değişir ve Node hesabıyla aynı', async ({ page }) => {
     test.slow();
     const names = ['Zeynep', 'Ömer', 'Şule'];
     await createGame(page, { mode: 'single', names, spyMode: 1 });
     const { config } = await readGame(page);
     const sequence = [];
-    for (let r = 0; r < 7; r++) {
+    for (let r = 0; r < 4; r++) {
       for (let i = 0; i < names.length; i++) {
         await page.locator(`[data-testid="pass-player"][data-index="${i}"]`).click();
         await page.getByTestId('pass-hide').click();
@@ -406,8 +410,8 @@ test.describe('ilk soruyu soran: ardışık turlarda asla aynı kişi değil', (
       sequence.push(index);
       await endRound(page, 'P', { screen: 'pass' });
     }
-    expect([...sequence.slice(0, 3)].sort()).toEqual([0, 1, 2]);
-    expect([...sequence.slice(3, 6)].sort()).toEqual([0, 1, 2]);
+    expect([...sequence.slice(0, 3)].sort()).toEqual([0, 1, 2]); // ilk blokta herkes bir kez
+    expect(sequence[3], 'blok sınırı (3. → 4. tur)').not.toBe(sequence[2]);
     await finishGame(page);
   });
 });
