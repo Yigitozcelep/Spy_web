@@ -231,6 +231,53 @@ test.describe('link açma', () => {
     expect(errors).toEqual([]);
   });
 
+  test('sondaki "-" / "_" karakteri sohbet uygulamasında düşmüş link yine açılır; iki karakter eksikse açılmaz', async ({ page, browser, browserName, baseURL }) => {
+    // Linkin son karakteri imzaya bağlıdır: '-' ve '_' ile biten birer link bulunana kadar oyun üret.
+    const found = {};
+    for (let i = 0; i < 4000 && !(found['-'] && found._); i++) {
+      const game = await craftGame(baseURL, { names: ['Çağrı', 'Işıl', 'Gülşen'] });
+      game.links.forEach((link, me) => {
+        const last = link[link.length - 1];
+        if ((last === '-' || last === '_') && !found[last]) found[last] = { link, me, config: game.config };
+      });
+    }
+    expect(Object.keys(found).sort(), "'-' ve '_' ile biten örnek linkler").toEqual(['-', '_']);
+    for (const [last, { link, me, config }] of Object.entries(found)) {
+      const cut = link.slice(0, -1);
+      expect(cut + last).toBe(link);
+      // 1) Adresle açma
+      const c1 = await browser.newContext(contextOptions(PROFILE[browserName], { baseURL }));
+      const p1 = await c1.newPage();
+      const errors = trackErrors(p1);
+      await p1.goto(cut);
+      await expectScreen(p1, 'game');
+      await expect(p1.getByTestId('game-me'), `son karakter '${last}' düşmüş link`).toHaveText(`Bu telefon: ${config.names[me]}`);
+      expect((await readGame(p1)).config).toEqual(config);
+      expect((await readGame(p1)).me).toBe(me);
+      await expectCleanUrl(p1);
+      expect(errors).toEqual([]);
+      await c1.close();
+      // 2) Yapıştırma (mesajın devamında metin var: link sonundaki işaret bu yüzden dışarıda kalmış)
+      const c2 = await browser.newContext(contextOptions(PROFILE[browserName], { baseURL }));
+      const p2 = await c2.newPage();
+      await p2.goto('./');
+      await pasteLink(p2, `${SHARE_TEXT}\n${cut} ${last === '-' ? '- akşam görüşürüz' : ''}`);
+      await expectScreen(p2, 'game');
+      await expect(p2.getByTestId('game-me')).toHaveText(`Bu telefon: ${config.names[me]}`);
+      // 3) İki karakter eksik: gerçek kısaltma → hata
+      await p2.getByTestId('game-menu').click();
+      await p2.getByRole('menuitem', { name: 'Ana ekran' }).click();
+      const state = await rawState(p2);
+      await p2.getByTestId('home-paste').click();
+      await p2.getByTestId('paste-input').fill(link.slice(0, -2));
+      await p2.getByTestId('paste-submit').click();
+      await expect(p2.getByTestId('paste-error')).toBeVisible();
+      expect(await rawState(p2)).toBe(state);
+      await c2.close();
+    }
+    await page.goto('./');
+  });
+
   test('kelime listesi sürümü farklı link: "Uygulamayı güncelle" uyarısı; telefon bağlanmaz', async ({ page, baseURL }) => {
     const stale = await craftGame(baseURL, { patch: { wordsVersion: (WORDS_VERSION ^ 0x00000100) >>> 0 } });
     await page.goto(stale.links[1]);

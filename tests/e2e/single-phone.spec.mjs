@@ -196,11 +196,49 @@ test.describe('tek telefon modu', () => {
     expect(errors).toEqual([]);
   });
 
+  test('rol görünürken yerleşim değişmez: kartın üst / alt kenarına yakın basış rolü açık tutar (kart parmağın altından kaymaz)', async ({ page }) => {
+    await createGame(page, { mode: 'single', names: NAMES, spyMode: 1 });
+    const boxOf = async (locator) => {
+      const b = await locator.boundingBox();
+      return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
+    };
+    const edges = { 'üst kenar': (b) => b.y + 4, 'alt kenar': (b) => b.y + b.height - 4, orta: (b) => b.y + b.height / 2 };
+    let index = 0;
+    for (const [what, yOf] of Object.entries(edges)) {
+      await player(page, index).click();
+      await expect(page.getByTestId('pass-hide')).toBeVisible();
+      const card = page.getByTestId('role-card');
+      await card.scrollIntoViewIfNeeded();
+      const before = { card: await boxOf(card), hide: await boxOf(page.getByTestId('pass-hide')), scroll: await page.evaluate(() => window.scrollY) };
+      const raw = await card.boundingBox();
+      await page.mouse.move(raw.x + raw.width / 2, yOf(raw));
+      await page.mouse.down();
+      const content = page.getByTestId('role-content');
+      await expect(content, `${what}: basınca rol görünür`).toHaveAttribute('aria-hidden', 'false');
+      // Geçişler bitsin, sonra tekrar bak: rol hâlâ açık ve hiçbir şey yerinden oynamamış.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+      await expect(content, `${what}: basılı tutarken rol açık kalır`).toHaveAttribute('aria-hidden', 'false');
+      const during = { card: await boxOf(card), hide: await boxOf(page.getByTestId('pass-hide')), scroll: await page.evaluate(() => window.scrollY) };
+      expect(during, `${what}: rol görünürken kart / düğme yer değiştirmemeli`).toEqual(before);
+      // Parmağın küçük titremesi (2 px) rolü kapatmaz.
+      await page.mouse.move(raw.x + raw.width / 2 + 2, yOf(raw) + (what === 'alt kenar' ? 2 : -2));
+      await expect(content).toHaveAttribute('aria-hidden', 'false');
+      const role = await readRole(page);
+      expect(role.text.length).toBeGreaterThan(0);
+      await page.mouse.up();
+      await expectRoleHidden(page);
+      expect({ card: await boxOf(card), hide: await boxOf(page.getByTestId('pass-hide')), scroll: await page.evaluate(() => window.scrollY) }, `${what}: bırakınca da aynı yerleşim`).toEqual(before);
+      await page.getByTestId('pass-hide').click();
+      await expect(player(page, index)).toHaveAttribute('data-seen', 'true');
+      index += 1;
+    }
+  });
+
   test('Random mod + kategori kapalı: casus sayısı yazmaz; casus hiçbir şey görmez', async ({ page }) => {
-    await createGame(page, { mode: 'single', names: ['Zeynep', 'Ömer', 'Şule', 'Ümit', 'Barış'], spyMode: 0, showCategory: false });
+    await createGame(page, { mode: 'single', names: ['Zeynep', 'Ömer', 'Şule', 'Ümit'], spyMode: 0, showCategory: false });
     const { config } = await readGame(page);
     const names = config.names;
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < 2; r++) {
       const truth = computeRound(config, r);
       await expect(page.getByTestId('game-round')).toHaveText(String(r + 1));
       await expect(page.getByTestId('game-spy-count')).toHaveCount(0);

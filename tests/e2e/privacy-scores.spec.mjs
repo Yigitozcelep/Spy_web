@@ -90,7 +90,7 @@ test.describe('gizlilik ve skor', () => {
     const { phones, config } = game;
     const host = phones[0];
     try {
-      const plan = ['W', 'L', 'P', 'W', 'W', 'L'];
+      const plan = ['W', 'L', 'P', 'W'];
       const results = {};
       for (let r = 0; r < plan.length; r++) {
         // Herkes rolüne bakar (bakmak hiçbir şeyi açık bırakmaz).

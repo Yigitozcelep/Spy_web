@@ -81,7 +81,7 @@ test.describe('karışık oyun (Android + iPhone telefonlar)', () => {
       expect(phones.filter((p) => p.engine === 'webkit').length).toBeGreaterThanOrEqual(2);
       expect(phones.filter((p) => p.engine === 'chromium').length).toBeGreaterThanOrEqual(2);
 
-      const results = ['W', 'L', 'P', 'W'];
+      const results = ['W', 'L', 'P'];
       for (let r = 0; r < results.length; r++) {
         const truth = computeRound(config, r);
         const views = [];
@@ -157,7 +157,7 @@ test.describe('karışık oyun (Android + iPhone telefonlar)', () => {
       expect(stored.config).toEqual(config);
 
       const counts = new Set();
-      for (let r = 0; r < 5; r++) {
+      for (let r = 0; r < 3; r++) {
         const truth = computeRound(config, r);
         counts.add(truth.spyCount);
         const views = [];

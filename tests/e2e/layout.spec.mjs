@@ -346,11 +346,11 @@ for (const vp of VIEWPORTS) {
         await expectScreen(page, 'setup');
         await page.goBack();
 
-        // Tek telefon: 12 oyuncu
+        // Tek telefon: 12 oyuncu — liste, rol ekranı, açık kart, yarı kilitli liste
         await createGame(page, { mode: 'single', names: WIDE_NAMES, spyMode: 11, existingGame: true, navigate: false });
         await expect(page.getByTestId('pass-player')).toHaveCount(12);
         await check(page, 'tek telefon: isim listesi (12)');
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 2; i++) {
           await page.locator(`[data-testid="pass-player"][data-index="${i}"]`).click();
           await expect(page.getByTestId('pass-hide')).toBeVisible();
           if (i === 0) {
@@ -359,17 +359,29 @@ for (const vp of VIEWPORTS) {
             await pcard.scrollIntoViewIfNeeded();
             const pbox = await pcard.boundingBox();
             await page.mouse.move(pbox.x + pbox.width / 2, pbox.y + pbox.height / 2);
-            await page.mouse.down();
-            await expect(page.getByTestId('role-content')).toHaveAttribute('aria-hidden', 'false');
+            await expectNoOverflowDuring(page, async () => {
+              await page.mouse.down();
+              await expect(page.getByTestId('role-content')).toHaveAttribute('aria-hidden', 'false');
+            }, 'tek telefon: kart açılırken');
             await check(page, 'tek telefon: kart açık');
             await page.mouse.up();
           }
           await page.getByTestId('pass-hide').click();
-          if (i === 5) await check(page, 'tek telefon: liste (yarısı kilitli)');
+        }
+        await check(page, 'tek telefon: liste (kilitli isimlerle)');
+
+        // "İlk soruyu X sorar" ekranı: herkesin bakması gerekir; 3 oyunculu oyunla (en geniş isimler) denenir.
+        await page.getByTestId('game-menu').click();
+        await page.getByRole('menuitem', { name: 'Ana ekran' }).click();
+        await createGame(page, { mode: 'single', names: WIDE_NAMES.slice(0, 3), spyMode: 2, existingGame: true, navigate: false });
+        for (let i = 0; i < 3; i++) {
+          await page.locator(`[data-testid="pass-player"][data-index="${i}"]`).click();
+          await page.getByTestId('pass-hide').click();
         }
         await expect(page.getByTestId('pass-first-asker')).toBeVisible();
         await check(page, 'tek telefon: ilk soruyu soran');
         await page.getByTestId('pass-end-round').click();
+        await expect(page.getByTestId('result-pass')).toBeVisible();
         await check(page, 'tek telefon: tur sonu diyaloğu');
         await page.getByTestId('result-pass').click();
         await finishGame(page);

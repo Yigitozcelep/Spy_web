@@ -163,9 +163,19 @@ test.describe('geri tuşu ve çift dokunuş', () => {
     await expect(page.getByTestId('game-round')).toHaveText('2');
     expect((await readGame(page)).results).toEqual({ 0: 'L' });
 
-    // "Turu bitir"e art arda iki kez basılsa da tek diyalog açılır ve tek sonuç yazılır.
-    await page.getByTestId('game-end-round').dispatchEvent('click');
-    await page.getByTestId('game-end-round').dispatchEvent('click');
+    // "Turu bitir"e art arda üç kez basılsa da (üçlü dokunuş) tek diyalog açılır, hiçbir sonuç kendiliğinden yazılmaz.
+    const triple = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="game-end-round"]');
+      btn.click();
+      btn.click();
+      btn.click();
+      // Üçüncü dokunuş diyaloğun düğmesine denk gelmiş olsun:
+      for (const el of document.querySelectorAll('[data-testid="result-spy-won"], [data-testid="result-spy-lost"], [data-testid="result-pass"]')) el.click();
+      return document.querySelectorAll('[data-testid="result-spy-won"]').length;
+    });
+    expect(triple, 'tek diyalog').toBe(1);
+    expect((await readGame(page)).results, 'üçlü dokunuş sonuç yazmamalı').toEqual({ 0: 'L' });
+    await expect(page.getByTestId('game-round')).toHaveText('2');
     await expect(page.getByTestId('result-spy-won')).toHaveCount(1);
     await page.getByTestId('result-spy-won').click();
     await expect(page.getByTestId('game-round')).toHaveText('3');
@@ -177,12 +187,21 @@ test.describe('geri tuşu ve çift dokunuş', () => {
     await createGame(page, { names: NAMES5, me: 0, spyMode: 1 });
     await page.getByTestId('dist-start').click();
     const early = await page.evaluate(() => {
-      document.querySelector('[data-testid="game-finish"]').click();
-      const confirm = document.querySelector('[data-testid="game-finish-confirm"]');
-      if (confirm) confirm.click();
-      return { dialogOpened: !!confirm };
+      const btn = document.querySelector('[data-testid="game-finish"]');
+      btn.click();
+      btn.click();
+      btn.click();
+      const confirms = document.querySelectorAll('[data-testid="game-finish-confirm"]');
+      for (const el of confirms) el.click();
+      return { dialogOpened: confirms.length >= 1, dialogs: confirms.length };
     });
     expect(early.dialogOpened).toBe(true);
+    expect(early.dialogs, 'tek onay diyaloğu').toBe(1);
+    // "Turu bitir" + "Oyunu bitir" aynı anda da üst üste açılmaz.
+    expect(await page.evaluate(() => {
+      document.querySelector('[data-testid="game-end-round"]').click();
+      return document.querySelectorAll('[data-testid="result-spy-won"]').length;
+    })).toBe(0);
     await expect(page.getByTestId('game-finish-confirm')).toBeVisible();
     expect(await readGame(page)).not.toBeNull();
     await expect(page.getByTestId('scores-table')).toHaveCount(0);

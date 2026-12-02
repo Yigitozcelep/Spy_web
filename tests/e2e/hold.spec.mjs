@@ -79,7 +79,7 @@ test.describe('basılı tut ve gör', () => {
     await page.mouse.move(pt.x, pt.y);
     await page.mouse.down();
     await expectRevealed(page);
-    await page.waitForTimeout(900); // uzun basma eşiğinin (≈500 ms) ötesi — kaçınılmaz bekleme
+    await page.waitForTimeout(650); // uzun basma eşiğinin (≈500 ms) ötesi — kaçınılmaz bekleme
     await expectRevealed(page);
     expect(await selectionText(page)).toBe('');
     // Kart içinde parmak hafifçe kayarsa açık kalır ve seçim oluşmaz.
@@ -367,7 +367,7 @@ test.describe('basılı tut ve gör — gerçek dokunma girdisi', () => {
     // Bas → uzun süre tut → hâlâ görünür, seçim yok → sistem iptal eder (arama geldi, hareket algılandı…) → gizlenir
     await touch('touchStart', finger);
     await expectRevealed(page);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(650);
     await expectRevealed(page);
     expect(await selectionText(page)).toBe('');
     await touch('touchCancel', []);
