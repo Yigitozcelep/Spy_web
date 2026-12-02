@@ -34,7 +34,7 @@ app/                               (yayına çıkan tek klasör)
   js/core/codec.js                 [LOGIC]
   js/core/store.js                 [LOGIC]
   js/core/qr.js                    [QR]
-  js/vendor/qrcodegen.js           [QR]   (Nayuki kopyalanırsa; kendin yazarsan gerekmez)
+  (QR üretici projenin kendi yazımıdır; vendor kodu yok)
   js/platform.js                   [PWA]
   sw.js                            [PWA]
   manifest.webmanifest             [PWA]
@@ -365,3 +365,21 @@ Gizlilik kuralları (test edilir):
 - E2E: `tests/e2e/*.spec.mjs`, `@playwright/test`. İki proje: `chromium-pixel7` (devices['Pixel 7']) ve `webkit-iphone14` (devices['iPhone 14']).
   `webServer`: `node tools/serve.mjs` (PORT ortam değişkeni; varsayılan 4173), `baseURL: http://127.0.0.1:4173/`.
 - Kelime ID anlık görüntüsü: `tests/fixtures/words-snapshot.json` = `{ "1": "Kelime", ... }` (şef üretir).
+
+## 13. İnceleme sonrası eklenenler (bağımsız hata avı turu)
+
+- **Kalıcı telefon kilidi** (`store.js`): durumda `locks: [{ sid, me, name }]` (en çok 32). `importLink` 'ok' ve multi modda `createGame` yazar;
+  `leaveGame` / `finishGame` / oyun değişimi / `resetDeck` silmez. `importLink` sırası: sürüm uyuşmazlığı → `update-required`;
+  bu `sid` için başka `me` kilidi → `locked` (mevcut oyun olmasa da, `confirmNew` ile de); aynı oyun + aynı oyuncu → `same`;
+  başka oyun yüklü ve onay yok → `confirm-new`; aksi halde `ok`.
+- **Sondaki `-` / `_`** (`codec.js`): `truncated` çıkan payload sonuna `-`, sonra `_` eklenerek yeniden denenir; yalnızca HMAC tutarsa kabul edilir
+  (bazı sohbet uygulamaları linkin sonundaki `-` işaretini düşürür).
+- **İsim karakterleri** (`tr.js`): U+00AD (yumuşak tire) izinli değildir.
+- **`WORDS_VERSION`** (`wordlist.js`): kelimelerden sonra kategori sayısı ve her kategorinin id + adı da hash'e girer.
+- **`platform.js`**: `checkForUpdate()` → `'unsupported' | 'none' | 'updated' | 'failed'`.
+- **`sw.js`**: önbellekte olmayan ve 404 dönen kapsam içi gezinmelere `index.html` verilir (`…/index.html%23j=…` gibi bozulmuş linkler için);
+  `app/404.html` aynı durumu service worker yokken karşılar.
+- **Arayüz**: yeniden yüklemede oyun/pass/dağıtım ekranına geri dönülür; diyaloglar açıldıktan sonra ~400 ms girdi almaz;
+  güncelleme bandı oyun sırasında gösterilmez; casus ve casus olmayan kartı aynı görünür (yalnızca metin farklı);
+  ek test kimlikleri: `confirm-yes`, `confirm-no`, `locked-ok`, `link-error-ok`, `update-required-reload`, `update-required-close`,
+  `update-required-finish`, `update-required-leave`.
