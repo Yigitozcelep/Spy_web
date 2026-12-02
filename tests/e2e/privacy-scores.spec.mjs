@@ -6,6 +6,7 @@ import { computeRound, computeScores } from '../../app/js/core/game.js';
 import {
   NAMES5, PROFILE, contextOptions, trackErrors, createGame, readLinks, decodeLink, expectScreen, peekRole, endRound,
   finishGame, readScoreRows, expectedScoreRows, expectRoleHidden, visibleText, readGame, readState, screenOf, reloadInto, ensureScreen,
+  expectNoSecret, domTextNodes, hasWholeWord,
 } from '../helpers/e2e.mjs';
 
 /** Kurucu + iki oyuncu telefonu (aynı motor, ayrı bağlamlar). */
@@ -66,20 +67,19 @@ async function expectNoSpyReveal(page, { config, round, label }) {
   const shapes = new Set(players.map(shape));
   expect(shapes.size, `${label}: oyuncu satırları (casus / değil) aynı görünmeli: ${[...shapes].join(' | ')}`).toBe(1);
 
-  // innerText CSS büyük harf dönüşümünü yansıtır; karşılaştırma Türkçe küçük harfe çevrilerek yapılır.
-  const lower = (s) => s.toLocaleLowerCase('tr-TR');
+  // Tam sözcük eşleşmesi, tr-TR harf katlamasıyla (innerText CSS büyük harf dönüşümünü yansıtır).
   const text = await visibleText(page);
   for (const line of text.split('\n')) {
-    if (!lower(line).includes('casus')) continue;
+    if (!hasWholeWord(line, 'casus') && !/casus/i.test(line)) continue;
     for (const name of config.names) {
-      expect(lower(line).includes(lower(name)), `${label}: "casus" ile oyuncu ismi aynı satırda: "${line}"`).toBe(false);
+      expect(hasWholeWord(line, name), `${label}: "casus" ile oyuncu ismi aynı satırda: "${line}"`).toBe(false);
     }
   }
-  expect(lower(text), `${label}: turun kelimesi ekranda`).not.toContain(lower(truth.word));
-  // DOM'un tamamında (gizli öğeler dahil) da kelime ve "Sen casussun" yok.
-  const dom = await page.evaluate(() => document.documentElement.textContent);
-  expect(dom, `${label}: kelime DOM'da`).not.toContain(truth.word);
-  expect(dom, `${label}: rol metni DOM'da`).not.toContain('Sen casussun');
+  // Turun kelimesi ne ekranda ne DOM'da (gizli öğeler dahil). Kelime arayüz metniyle karışıyorsa
+  // (ör. "Telefon") metin denetimi atlanır; yukarıdaki yapısal denetimler yine geçerlidir.
+  await expectNoSecret(page, truth.word, `${label}: turun kelimesi`, { names: config.names });
+  expect((await domTextNodes(page)).filter((t) => hasWholeWord(t, 'Sen casussun')), `${label}: rol metni DOM'da`).toEqual([]);
+  await expect(page.locator('[data-testid="role-word"], [data-testid="role-category"], [data-testid="role-spy-label"]'), `${label}: rol öğeleri`).toHaveCount(0);
 }
 
 test.describe('gizlilik ve skor', () => {
@@ -107,7 +107,7 @@ test.describe('gizlilik ve skor', () => {
         await expect(host.page.getByTestId('result-spy-lost')).toBeVisible();
         await expect(host.page.getByTestId('result-pass')).toBeVisible();
         const dialogText = await host.page.locator('#overlay-root').textContent();
-        for (const name of NAMES5) expect(dialogText, `tur ${r + 1}: sonuç diyaloğunda oyuncu ismi`).not.toContain(name);
+        for (const name of NAMES5) expect(hasWholeWord(dialogText, name), `tur ${r + 1}: sonuç diyaloğunda oyuncu ismi (${name})`).toBe(false);
         await expectNoSpyReveal(host.page, { config, round: r, label: `tur ${r + 1} sonuç diyaloğu` });
         await host.page.getByTestId({ W: 'result-spy-won', L: 'result-spy-lost', P: 'result-pass' }[plan[r]]).click();
         results[r] = plan[r];
@@ -115,7 +115,7 @@ test.describe('gizlilik ve skor', () => {
 
         // Sonuç kaydedildi bildirimi de isim / casus içermez.
         const toast = await host.page.getByTestId('toast').textContent();
-        for (const name of NAMES5) expect(toast).not.toContain(name);
+        for (const name of NAMES5) expect(hasWholeWord(toast, name), `bildirimde oyuncu ismi (${name})`).toBe(false);
         expect(toast).not.toMatch(/casus/i);
         // Tur sonrasında (yeni turda) da hiçbir telefonda açıklama / skor yok.
         await expectNoSpyReveal(host.page, { config, round: r + 1, label: `tur ${r + 1} sonrası, kurucu` });
@@ -298,8 +298,9 @@ test.describe('gizlilik ve skor', () => {
     const shown = await readScoreRows(page);
     expect(shown, 'gösterilen tablo 1. oyunun tablosu').toEqual(expected1);
     expect(shown.map((r) => r.name).sort()).toEqual(['Zeynep', 'Ömer', 'Şule'].sort());
+    const scoreText = await visibleText(page);
     for (const name of ['Çağrı', 'Işıl', 'Gülşen', 'İsmail', 'Ahmet']) {
-      expect(await visibleText(page), 'süren oyunun oyuncuları skor ekranında görünmez').not.toContain(name);
+      expect(hasWholeWord(scoreText, name), `süren oyunun oyuncusu (${name}) skor ekranında görünmez`).toBe(false);
     }
     // Süren oyun etkilenmez.
     await page.getByTestId('scores-home').click();

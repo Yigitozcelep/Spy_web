@@ -6,7 +6,7 @@ import { computeRound, computeScores } from '../../app/js/core/game.js';
 import { WORDS_VERSION } from '../../app/js/core/wordlist.js';
 import {
   trackErrors, createGame, expectScreen, readGame, readRole, expectRoleHidden, endRound, finishGame, readScoreRows,
-  expectedScoreRows, visibleText, domText, screenOf, reloadInto,
+  expectedScoreRows, visibleText, screenOf, reloadInto, expectNoSecret, expectTextsLack, domTextNodes, hasWholeWord,
 } from '../helpers/e2e.mjs';
 
 const NAMES = ['Çağrı', 'Işıl', 'Gülşen', 'İsmail'];
@@ -69,7 +69,7 @@ test.describe('tek telefon modu', () => {
     await expect(page.getByTestId('pass-first-asker')).toHaveCount(0);
     await expect(page.getByTestId('pass-end-round')).toHaveCount(0);
     // Liste ekranında hiçbir rol bilgisi yok.
-    expect(await domText(page)).not.toContain(r0.word);
+    await expectNoSecret(page, r0.word, 'isim listesi: turun kelimesi', { names: NAMES });
     await expect(page.getByTestId('role-content')).toHaveCount(0);
 
     const roles = [];
@@ -135,9 +135,8 @@ test.describe('tek telefon modu', () => {
     await expect(asker).toHaveText(`İlk soruyu ${NAMES[r0.firstAsker]} sorar`);
     expect((await seenFlags(page)).every((f) => f.seen && f.disabled)).toBe(true);
     // Bu ekranda da casus açıklanmaz, skor yok.
-    const text = await domText(page);
-    expect(text).not.toContain(r0.word);
-    expect(text).not.toContain('Sen casussun');
+    await expectNoSecret(page, r0.word, 'ilk soran ekranı: turun kelimesi', { names: NAMES });
+    expect((await domTextNodes(page)).filter((t) => hasWholeWord(t, 'Sen casussun'))).toEqual([]);
     await expect(page.locator('[data-spy]')).toHaveCount(0);
     await expect(page.getByTestId('scores-table')).toHaveCount(0);
     const shapes = await page.getByTestId('pass-player').evaluateAll((els) => els.map((el) => `${el.className}|${el.disabled}|${el.dataset.seen}|${el.children.length}`));
@@ -151,7 +150,7 @@ test.describe('tek telefon modu', () => {
     // Tur sonu: sonuç diyaloğu casusu söylemez.
     await page.getByTestId('pass-end-round').click();
     const dialogText = await page.locator('#overlay-root').textContent();
-    for (const name of NAMES) expect(dialogText).not.toContain(name);
+    for (const name of NAMES) expect(hasWholeWord(dialogText, name), `sonuç diyaloğunda oyuncu ismi (${name})`).toBe(false);
     await page.getByTestId('result-spy-won').click();
 
     // --- 2. tur: isimler yeniden açık ---------------------------------------
@@ -253,7 +252,9 @@ test.describe('tek telefon modu', () => {
           spies.push(i);
           expect(role.word).toBeNull();
           expect(role.category).toBeNull();
-          expect(role.text).not.toContain(truth.category);
+          expectTextsLack(role.texts, truth.category, 'casusun kartı (kategori kapalı)');
+          expect(role.texts).toContain('Sen casussun');
+          expect(role.texts.length).toBeLessThanOrEqual(3);
         } else {
           expect(role.word).toBe(truth.word);
           expect(role.category).toBe(truth.category);

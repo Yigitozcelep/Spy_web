@@ -7,7 +7,7 @@ import { computeScores } from '../../app/js/core/game.js';
 import { WORDS_VERSION } from '../../app/js/core/wordlist.js';
 import {
   NAMES5, STORAGE_KEY, trackErrors, craftGame, createGame, expectScreen, readGame, readState, endRound, readScoreRows,
-  expectedScoreRows, domText, peekRole,
+  expectedScoreRows, expectNoSecret, peekRole,
 } from '../helpers/e2e.mjs';
 
 /** Depodaki oyunu "eski kelime listesiyle kurulmuş" yapar. */
@@ -99,7 +99,7 @@ test.describe('kayıtlı oyunun kelime listesi sürümü uyuşmuyor', () => {
     await expect(dialog).toBeVisible();
     await expect(tab.getByTestId('role-card')).toHaveCount(0);
     // Ekranda / DOM'da eski turun kelimesi görünmez.
-    if (role.word) expect(await domText(tab)).not.toContain(role.word);
+    await expectNoSecret(tab, role.word, 'sürümü eski oyunun kelimesi', { names: game.config.names });
 
     await tab.getByTestId('update-required-leave').click();
     await expect(dialog).toHaveCount(0);

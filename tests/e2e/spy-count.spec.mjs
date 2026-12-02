@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 import { computeRound } from '../../app/js/core/game.js';
 import {
   NAMES5, PROFILE, contextOptions, trackErrors, createGame, fillSetup, readLinks, decodeLink, craftGame, expectScreen,
-  readGame, readRole, peekRole, endRound, finishGame, visibleText, domText, expectRoleHidden,
+  readGame, readRole, peekRole, endRound, finishGame, visibleText, domTextNodes, expectRoleHidden,
 } from '../helpers/e2e.mjs';
 
 const spyMode = (page, value) => page.locator(`[data-testid="setup-spy-mode"][data-value="${value}"]`);
@@ -16,13 +16,11 @@ const COUNT_TEXT = /\d+\s*casus/i;
 /** Casus sayısı hiçbir biçimde görünmüyor: öğe yok / gizli / boş ve ekrandaki metinde "N casus" geçmiyor. */
 async function expectNoSpyCount(page, label) {
   const el = page.getByTestId('game-spy-count');
-  if ((await el.count()) > 0) {
-    await expect(el, `${label}: game-spy-count gizli olmalı`).toBeHidden();
-    expect(await el.evaluateAll((els) => els.map((e) => e.textContent.trim()).join('')), `${label}: gizli öğenin içi de boş`).toBe('');
-  }
+  // Gösterim kapalıyken öğe DOM'da hiç bulunmaz (gizli bir öğede bile sayı taşınmaz).
+  await expect(el, `${label}: game-spy-count DOM'da olmamalı`).toHaveCount(0);
   expect(await visibleText(page), `${label}: ekranda casus sayısı`).not.toMatch(COUNT_TEXT);
-  // Gizli öğeler dahil DOM'da da yok ("Nasıl oynanır" metni sayı içermez).
-  expect(await domText(page), `${label}: DOM'da casus sayısı`).not.toMatch(/\d+\s*casus var/i);
+  // Gizli öğeler dahil DOM'da da yok (durağan "Nasıl oynanır" ekranı hariç).
+  expect((await domTextNodes(page)).filter((t) => COUNT_TEXT.test(t)), `${label}: DOM'da casus sayısı`).toEqual([]);
 }
 
 async function expectSpyCount(page, n, label) {

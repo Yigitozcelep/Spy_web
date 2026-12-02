@@ -7,7 +7,7 @@ import { computeRound } from '../../app/js/core/game.js';
 import { WORDS_VERSION } from '../../app/js/core/wordlist.js';
 import {
   NAMES5, PROFILE, contextOptions, trackErrors, createGame, readLinks, decodeLink, expectScreen, expectCleanUrl,
-  peekRole, endRound, launchOtherEngine, visibleText, readGame,
+  peekRole, endRound, launchOtherEngine, visibleText, readGame, expectTextsLack,
 } from '../helpers/e2e.mjs';
 
 /**
@@ -115,7 +115,7 @@ test.describe('karışık oyun (Android + iPhone telefonlar)', () => {
           expect(v.role.spyLabel).toBe('Sen casussun');
           expect(v.role.word).toBeNull();
           expect(v.role.category).toBe(truth.category);
-          expect(v.role.text).not.toContain(truth.word);
+          expectTextsLack(v.role.texts, truth.word, `tur ${r + 1}: casusun kartı`);
         }
         // Tur sonu yalnızca kurucuda; oyuncular oku kullanır.
         for (const phone of phones) {
@@ -183,8 +183,11 @@ test.describe('karışık oyun (Android + iPhone telefonlar)', () => {
           if (v.role.isSpy) {
             expect(v.role.word).toBeNull();
             expect(v.role.category, 'kategori ayarı kapalı: casus kategoriyi görmez').toBeNull();
-            expect(v.role.text).not.toContain(truth.word);
-            expect(v.role.text).not.toContain(truth.category);
+            expectTextsLack(v.role.texts, truth.word, `tur ${r + 1}: casusun kartı`);
+            expectTextsLack(v.role.texts, truth.category, `tur ${r + 1}: casusun kartı (kategori kapalı)`);
+            // Kartta yalnızca sabit metin var: "Sen casussun" + en çok iki satır açıklama; kategori öğesi yok.
+            expect(v.role.texts).toContain('Sen casussun');
+            expect(v.role.texts.length).toBeLessThanOrEqual(3);
           } else {
             expect(v.role.word).toBe(truth.word);
             expect(v.role.category).toBe(truth.category);

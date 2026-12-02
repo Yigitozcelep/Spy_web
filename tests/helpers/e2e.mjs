@@ -1,6 +1,10 @@
 // E2E testleri için ortak yardımcılar (Playwright). Uygulama yalnızca zorunlu data-testid'ler üzerinden sürülür.
 
 import { expect, devices, chromium, webkit } from '@playwright/test';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { scanJs } from './source.mjs';
 import { encodeLink, decodePayload, extractPayload } from '../../app/js/core/codec.js';
 import { newGameConfig } from '../../app/js/core/game.js';
 
@@ -209,6 +213,16 @@ export async function readRole(page) {
       category: text('role-category'),
       spyLabel: text('role-spy-label'),
       text: el.textContent,
+      // Satır satır (her metin düğümü ayrı): sözcük sınırı gerektiren denetimler için.
+      texts: (() => {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const t = node.nodeValue.trim();
+          if (t !== '') out.push(t);
+        }
+        return out;
+      })(),
     };
   });
 }
@@ -234,6 +248,89 @@ export async function peekRole(page) {
 /** Görünen tüm metin (ekranlar + diyaloglar + bildirim). */
 export function visibleText(page) {
   return page.evaluate(() => document.body.innerText);
+}
+
+// --- "Bu metin ekranda / DOM'da YOK" denetimleri -------------------------------------------------
+// Oyunlar her koşuda taze (crypto) tohumla kurulur; turun kelimesi rastgele ve kısa olabilir ("Ay", "Ayı").
+// Düz alt-dizi araması o zaman masum metinlere takılır ("Ayarlar", "kayıtlı"). Bu yüzden:
+//   1. yalnızca TAM SÖZCÜK eşleşmesi aranır (Unicode harf/rakam sınırları; \b Türkçe harflerde çalışmaz),
+//      harf büyüklüğü tr-TR kurallarıyla yok sayılır (CSS ile büyütülmüş "AYI" da yakalanır);
+//   2. kelime arayüzün kendi sabit metinlerinde ya da bir oyuncu isminde tam sözcük olarak geçiyorsa
+//      (ör. kelime "Telefon" ise "Bu telefon: …") ayırt edilemez: o kelime için metin denetimi atlanır.
+//      Yapısal denetimler (rol içeriği boş, data-spy yok, role-word öğesi yok) her durumda geçerlidir.
+
+const foldTr = (s) => String(s ?? '').normalize('NFC').toLocaleLowerCase('tr-TR');
+
+/** `phrase`, `text` içinde tam sözcük(ler) olarak geçiyor mu? (tr-TR, harf büyüklüğü gözetmeden) */
+export function hasWholeWord(text, phrase) {
+  const needle = foldTr(phrase).trim();
+  if (needle === '') return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').test(foldTr(text));
+}
+
+let uiCorpusCache = null;
+/** Arayüzün sabit metinleri: index.html'deki metin + ui/*.js, main.js, platform.js içindeki metin sabitleri. */
+function uiCorpus() {
+  if (uiCorpusCache !== null) return uiCorpusCache;
+  const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'app');
+  const parts = [];
+  const html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+  parts.push(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' \n '));
+  const jsFiles = [path.join(appDir, 'js', 'main.js'), path.join(appDir, 'js', 'platform.js')];
+  for (const name of readdirSync(path.join(appDir, 'js', 'ui'))) if (name.endsWith('.js')) jsFiles.push(path.join(appDir, 'js', 'ui', name));
+  for (const file of jsFiles) parts.push(scanJs(readFileSync(file, 'utf8')).strings.join(' \n '));
+  uiCorpusCache = parts.join(' \n ');
+  return uiCorpusCache;
+}
+
+/** Bu kelime arayüz metinlerinden / oyuncu isimlerinden ayırt edilemiyor mu? (o zaman metin denetimi yapılamaz) */
+export function isAmbiguousSecret(phrase, names = []) {
+  return hasWholeWord(uiCorpus(), phrase) || names.some((name) => hasWholeWord(name, phrase) || hasWholeWord(phrase, name));
+}
+
+/**
+ * DOM'daki metin düğümleri (gizli öğeler dahil), her biri ayrı öğe olarak.
+ * Durağan "Nasıl oynanır" ekranı, betik ve stil içerikleri hariç (oyun bilgisi taşıyamazlar).
+ * textContent birleştirmesi ("KelimeAyı") sözcük sınırlarını yok ettiği için düğümler ayrı ayrı döndürülür.
+ */
+export function domTextNodes(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('script, style, noscript, [data-screen="howto"]')) continue;
+      const text = node.nodeValue.trim();
+      if (text !== '') out.push(text);
+    }
+    return out;
+  });
+}
+
+/**
+ * `secret` (turun kelimesi, kategori adı, "Sen casussun"…) ne görünen metinde ne de DOM'da tam sözcük olarak geçer.
+ * @returns {Promise<boolean>} denetim yapıldıysa true; kelime arayüz metniyle karıştığı için atlandıysa false
+ */
+export async function expectNoSecret(page, secret, label = '', { names = [], dom = true } = {}) {
+  if (secret === null || secret === undefined || secret === '') return false;
+  if (isAmbiguousSecret(secret, names)) return false;
+  const shown = (await visibleText(page)).split('\n').filter((line) => hasWholeWord(line, secret));
+  expect(shown, `${label}: "${secret}" ekranda görünüyor`).toEqual([]);
+  if (dom) {
+    const nodes = (await domTextNodes(page)).filter((text) => hasWholeWord(text, secret));
+    expect(nodes, `${label}: "${secret}" DOM'da (gizli öğelerde) duruyor`).toEqual([]);
+  }
+  return true;
+}
+
+/** Verilen metin parçalarında (dizi ya da tek metin) `secret` tam sözcük olarak geçmez. */
+export function expectTextsLack(texts, secret, label = '', { names = [] } = {}) {
+  if (secret === null || secret === undefined || secret === '') return false;
+  if (isAmbiguousSecret(secret, names)) return false;
+  const list = Array.isArray(texts) ? texts : String(texts ?? '').split('\n');
+  expect(list.filter((t) => hasWholeWord(t, secret)), `${label}: "${secret}" metinde geçiyor`).toEqual([]);
+  return true;
 }
 
 /** DOM'un tamamındaki ham metin (gizli öğeler dahil; CSS büyük harf dönüşümünden etkilenmez). */

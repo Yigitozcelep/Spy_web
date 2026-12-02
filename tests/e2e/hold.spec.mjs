@@ -2,9 +2,11 @@
 // uzun basma menüsü (contextmenu) engellenir. Gizliyken rol içeriğinin DOM'u boştur.
 
 import { test, expect } from '@playwright/test';
-import { roleFor, computeRound } from '../../app/js/core/game.js';
+import { roleFor, computeRound, deckOrder } from '../../app/js/core/game.js';
+import { WORDS } from '../../app/js/words.js';
 import {
   trackErrors, craftGame, expectScreen, expectRoleHidden, readRole, peekRole, createGame, contextOptions, PROFILE,
+  expectNoSecret, domTextNodes, hasWholeWord, isAmbiguousSecret, NAMES5,
 } from '../helpers/e2e.mjs';
 
 const ME = 1;
@@ -47,9 +49,9 @@ test.describe('basılı tut ve gör', () => {
       await expectRoleHidden(page);
       // Gizliyken sayfanın hiçbir yerinde (gizli öğeler dahil) kelime / rol metni yok.
       const truth = computeRound(game.config, r);
-      const dom = await page.evaluate(() => document.documentElement.textContent);
-      expect(dom).not.toContain(truth.word);
-      expect(dom).not.toContain('Sen casussun');
+      await expectNoSecret(page, truth.word, `tur ${r + 1}: kelime`, { names: game.config.names });
+      expect((await domTextNodes(page)).filter((t) => hasWholeWord(t, 'Sen casussun')), 'gizliyken rol metni DOM da yok').toEqual([]);
+      await expect(page.locator('[data-testid="role-word"], [data-testid="role-category"], [data-testid="role-spy-label"]')).toHaveCount(0);
 
       const pt = await center(page);
       await page.mouse.move(pt.x, pt.y);
@@ -305,6 +307,50 @@ test.describe('basılı tut ve gör', () => {
     expect(a.mainWeight).toBe(b.mainWeight);
     expect(a.categoryColor).toBe(b.categoryColor);
     expect(a.childCount, 'aynı sayıda satır').toBe(b.childCount);
+  });
+
+  test('kısa kelimeler ("Ay", "Ayı" gibi arayüz metinlerinin parçası olanlar): gizliyken tam sözcük olarak hiçbir yerde yok, basılıyken var', async ({ page, baseURL }) => {
+    // Rastgele tohumlu oyunlarda kısa bir kelime çıkınca düz alt-dizi araması masum metinlere takılır
+    // ("Ay" ⊂ "Ayarlar", "Ayı" ⊂ "kayıtlı"). Bu test o durumu BİLEREK kurar: sızıntı denetimi hem yanlış alarm
+    // vermemeli hem de gerçekten görünen kelimeyi yakalayabilmeli.
+    const shortWords = WORDS.map((w, i) => ({ i, word: w[1] }))
+      .filter((w) => w.word.length <= 4 && !isAmbiguousSecret(w.word, NAMES5))
+      .sort((a, b) => a.word.length - b.word.length)
+      .slice(0, 4);
+    // Gerçekten yanlış alarm vermiş iki kelime (listede oldukları sürece) mutlaka denensin.
+    for (const known of ['Ay', 'Ayı']) {
+      const i = WORDS.findIndex((w) => w[1] === known);
+      if (i >= 0 && !shortWords.some((w) => w.i === i)) shortWords.push({ i, word: known });
+    }
+    expect(shortWords.length).toBeGreaterThanOrEqual(3);
+    const seed = [0x51a2b3c4, 0x0d0e0f10];
+    const order = Array.from(deckOrder(seed, 0));
+    for (const { i, word } of shortWords) {
+      const game = await craftGame(baseURL, { spyMode: 1, patch: { deckSeed: seed, deckCycle: 0, deckStart: order.indexOf(i) } });
+      const r0 = computeRound(game.config, 0);
+      expect(r0.word).toBe(word);
+      const me = [0, 1, 2, 3, 4].find((x) => !r0.spies.includes(x));
+      const context = await page.context().browser().newContext(contextOptions(PROFILE[page.context().browser().browserType().name()], { baseURL }));
+      const p = await context.newPage();
+      await p.goto(game.links[me]);
+      await expectScreen(p, 'game');
+      // Gizli: kelime tam sözcük olarak ne ekranda ne DOM'da; denetim gerçekten yapıldı (atlanmadı).
+      expect(await expectNoSecret(p, word, `"${word}" gizliyken`, { names: NAMES5 }), `"${word}" denetlenebilir olmalı`).toBe(true);
+      await expectRoleHidden(p);
+      // Basılı: kelime görünür ve aynı denetim onu bulur.
+      const card = p.getByTestId('role-card');
+      await card.scrollIntoViewIfNeeded();
+      const box = await card.boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.down();
+      await expect(p.getByTestId('role-word')).toHaveText(word);
+      expect(hasWholeWord(await p.evaluate(() => document.body.innerText), word), `"${word}" basılıyken ekranda`).toBe(true);
+      expect((await domTextNodes(p)).some((t) => hasWholeWord(t, word))).toBe(true);
+      await p.mouse.up();
+      await expectRoleHidden(p);
+      expect(await expectNoSecret(p, word, `"${word}" bırakınca`, { names: NAMES5 })).toBe(true);
+      await context.close();
+    }
   });
 
   test('klavye: boşluk / Enter basılıyken görünür, bırakınca gizlenir', async ({ page, baseURL }) => {
