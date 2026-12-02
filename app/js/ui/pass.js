@@ -94,9 +94,16 @@ export function passScreen(ctx) {
       );
     }
 
+    /** Yalnızca "Casus sayısı gösterilsin" açıkken (spyCountShown !== null); sayı herkes için aynıdır. */
     function spyCountLine() {
-      return config.spyMode > 0
-        ? h('p', { class: 'spy-count', testid: 'game-spy-count', text: `Bu turda ${config.spyMode} casus var` })
+      let shown = null;
+      try {
+        shown = roleFor(config, game.round, 0).spyCountShown;
+      } catch {
+        shown = null;
+      }
+      return shown !== null && shown !== undefined
+        ? h('p', { class: 'spy-count', testid: 'game-spy-count', text: `Bu turda ${shown} casus var` })
         : null;
     }
 

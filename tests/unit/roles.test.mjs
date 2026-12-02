@@ -15,7 +15,7 @@ const ROUND_KEYS = ['category', 'categoryId', 'firstAsker', 'r', 'spies', 'spyCo
 /** Bir turun tüm oyunculardaki görünümünü sözleşmeye göre denetler. */
 function checkRound(config, r) {
   const n = config.names.length;
-  const ctx = `n=${n}, spyMode=${config.spyMode}, showCategory=${config.showCategory}, tur ${r}`;
+  const ctx = `n=${n}, spyMode=${config.spyMode}, showCategory=${config.showCategory}, showSpyCount=${config.showSpyCount}, tur ${r}`;
   const info = computeRound(config, r);
 
   assert.deepEqual(Object.keys(info).sort(), ROUND_KEYS, `${ctx}: RoundInfo alanları`);
@@ -47,8 +47,9 @@ function checkRound(config, r) {
       assert.equal(view.word, info.word, `${who}: casus olmayan aynı kelimeyi görmeli`);
       assert.equal(view.category, info.category, `${who}: casus olmayan kategoriyi görmeli`);
     }
-    // Sabit modda sayı herkese gösterilir; Random modda kimseye.
-    assert.equal(view.spyCountShown, config.spyMode > 0 ? config.spyMode : null, `${who}: spyCountShown`);
+    // "Casus sayısı gösterilsin" açıksa o turun GERÇEK casus sayısı herkese gösterilir (Random modda da);
+    // kapalıysa kimseye, hiçbir modda gösterilmez (§14.2).
+    assert.equal(view.spyCountShown, config.showSpyCount ? info.spyCount : null, `${who}: spyCountShown`);
     // İlk soran herkes için aynı.
     assert.equal(view.firstAsker, info.firstAsker, `${who}: firstAsker`);
     assert.equal(view.firstAskerName, config.names[info.firstAsker], `${who}: firstAskerName`);
@@ -66,12 +67,14 @@ function checkRound(config, r) {
 }
 
 describe('roleFor', () => {
-  test('her oyuncu sayısı × her casus ayarı × kategori anahtarı: 40 tur', () => {
+  test('her oyuncu sayısı × her casus ayarı × kategori anahtarı × casus sayısı anahtarı: 30 tur', () => {
     for (let n = 3; n <= 12; n++) {
       for (let spyMode = 0; spyMode <= n - 1; spyMode++) {
         for (const showCategory of [true, false]) {
-          const config = baseConfig({ names: namesOf(n), spyMode, showCategory, gameSeed: [n * 97 + spyMode, showCategory ? 1 : 2] });
-          for (let r = 0; r < 40; r++) checkRound(config, r);
+          for (const showSpyCount of [true, false]) {
+            const config = baseConfig({ names: namesOf(n), spyMode, showCategory, showSpyCount, gameSeed: [n * 97 + spyMode, showCategory ? 1 : 2] });
+            for (let r = 0; r < 30; r++) checkRound(config, r);
+          }
         }
       }
     }
@@ -105,18 +108,54 @@ describe('roleFor', () => {
     }
   });
 
-  test('Random modda görünümden casus sayısı çıkarılamaz (spyCountShown her zaman null)', () => {
-    const config = baseConfig({ names: namesOf(8), spyMode: 0 });
-    for (let r = 0; r < 500; r++) {
-      for (let me = 0; me < 8; me++) assert.equal(roleFor(config, r, me).spyCountShown, null);
+  test('gösterim KAPALI: Random modda da sabit modda da spyCountShown her zaman null (sayı görünümden çıkarılamaz)', () => {
+    for (const spyMode of [0, 1, 3, 7]) {
+      const config = baseConfig({ names: namesOf(8), spyMode, showSpyCount: false });
+      for (let r = 0; r < 300; r++) {
+        for (let me = 0; me < 8; me++) {
+          const view = roleFor(config, r, me);
+          assert.strictEqual(view.spyCountShown, null, `spyMode=${spyMode}, tur ${r}, oyuncu ${me}`);
+          // Görünümün başka hiçbir alanı da sayıyı taşımaz.
+          assert.deepEqual(Object.keys(view).sort(), ROLE_KEYS);
+        }
+      }
     }
   });
 
-  test('sabit modda "Bu turda k casus var": spyCountShown = k, casus olana da olmayana da', () => {
-    const config = baseConfig({ names: namesOf(6), spyMode: 2 });
+  test('gösterim AÇIK + sabit mod: "Bu turda k casus var" — spyCountShown = k, casus olana da olmayana da', () => {
+    const config = baseConfig({ names: namesOf(6), spyMode: 2, showSpyCount: true });
     for (let r = 0; r < 100; r++) {
       const shown = new Set(config.names.map((_, me) => roleFor(config, r, me).spyCountShown));
       assert.deepEqual([...shown], [2]);
+    }
+  });
+
+  test('gösterim AÇIK + Random mod: herkes o turun GERÇEK casus sayısını görür; sayı turdan tura değişir', () => {
+    const config = baseConfig({ names: namesOf(6), spyMode: 0, showSpyCount: true });
+    const seen = new Set();
+    for (let r = 0; r < 400; r++) {
+      const info = computeRound(config, r);
+      const views = config.names.map((_, me) => roleFor(config, r, me));
+      for (const view of views) assert.strictEqual(view.spyCountShown, info.spyCount, `tur ${r}`);
+      assert.equal(views.filter((v) => v.isSpy).length, info.spyCount, `tur ${r}: gösterilen sayı = gerçek casus sayısı`);
+      assert.ok(Number.isInteger(info.spyCount) && info.spyCount >= 1 && info.spyCount <= 5);
+      seen.add(info.spyCount);
+    }
+    assert.ok(seen.size >= 3, `Random modda sayı değişmeli, görülenler: ${[...seen]}`);
+  });
+
+  test('showSpyCount yalnızca gösterimi etkiler: kelime, casuslar ve ilk soran aynı kalır', () => {
+    for (const spyMode of [0, 2]) {
+      const on = baseConfig({ names: namesOf(7), spyMode, showSpyCount: true });
+      const off = { ...on, showSpyCount: false };
+      for (let r = 0; r < 200; r++) {
+        assert.deepEqual(computeRound(on, r), computeRound(off, r), `spyMode=${spyMode}, tur ${r}`);
+        for (let me = 0; me < 7; me++) {
+          const a = roleFor(on, r, me);
+          const b = roleFor(off, r, me);
+          assert.deepEqual({ ...a, spyCountShown: null }, b);
+        }
+      }
     }
   });
 

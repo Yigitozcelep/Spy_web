@@ -14,6 +14,7 @@ import {
   randomSeed64,
   DECK_TAG,
   ROUND_TAG,
+  ASKER_TAG,
   FNV_OFFSET,
   fnvByte,
   fnvU32,
@@ -22,7 +23,7 @@ import {
 import { WORD_COUNT, WORDS_VERSION, wordByIndex } from './wordlist.js';
 import { sanitizeName, foldKey, trLower } from './tr.js';
 
-export { DECK_TAG, ROUND_TAG };
+export { DECK_TAG, ROUND_TAG, ASKER_TAG };
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
@@ -119,9 +120,41 @@ function checkRound(r) {
   if (!Number.isInteger(r) || r < 0) throw new RangeError(`Geçersiz tur numarası: ${r}`);
 }
 
+// --- İlk soran ----------------------------------------------------------------
+// Turlar n'lik bloklara ayrılır (n = oyuncu sayısı). Her blok, oyuncu sıralarının bir permütasyonudur:
+// blokta herkes tam bir kez ilk sorar. Bir bloğun ilk kişisi önceki bloğun son kişisiyle aynı çıkarsa
+// bloğun ilk iki öğesi yer değiştirir; böylece ardışık iki turda ilk soran hiçbir zaman aynı olmaz.
+// (n ≥ 3 iken son öğe bu değişimden etkilenmez; önceki bloğun son kişisi doğrudan karışımından okunur,
+// özyineleme gerekmez.)
+
+/** k. bloğun ham karışımı: Fisher–Yates([0..n-1], makeRng(hi, lo, k, ASKER_TAG)). */
+function askerRaw(hi, lo, n, k) {
+  const seats = new Array(n);
+  for (let i = 0; i < n; i++) seats[i] = i;
+  return shuffleInPlace(seats, makeRng(hi, lo, k, ASKER_TAG));
+}
+
+let lastAskerBlock = null; // en son hesaplanan blok (aynı bloğun turlarında yeniden karıştırmamak için)
+
+/** k. bloğun ilk soran sırası (blok sınırı düzeltmesi uygulanmış). Dönen dizi değiştirilmemelidir. */
+function askerPerm(hi, lo, n, k) {
+  const hit = lastAskerBlock;
+  if (hit && hit.hi === hi && hit.lo === lo && hit.n === n && hit.k === k) return hit.perm;
+
+  const perm = askerRaw(hi, lo, n, k);
+  if (k > 0 && perm[0] === askerRaw(hi, lo, n, k - 1)[n - 1]) {
+    const tmp = perm[0];
+    perm[0] = perm[1];
+    perm[1] = tmp;
+  }
+  lastAskerBlock = { hi, lo, n, k, perm };
+  return perm;
+}
+
 /**
- * r. turun (0 tabanlı) tüm bilgisi. Çekiliş sırası sabittir:
- * (1) casus sayısı (yalnızca Random modda), (2) casuslar, (3) ilk soran.
+ * r. turun (0 tabanlı) tüm bilgisi.
+ * Tur RNG'sinin çekiliş sırası sabittir: (1) casus sayısı (yalnızca Random modda), (2) casuslar.
+ * İlk soran tur RNG'sinden çekilmez; blok permütasyonundan gelir (bkz. yukarısı).
  * @returns RoundInfo { r, wordIndex, wordId, word, categoryId, category, spyCount, spies, firstAsker }
  */
 export function computeRound(config, r) {
@@ -163,8 +196,10 @@ export function computeRound(config, r) {
   shuffleInPlace(seats, rng);
   const spies = seats.slice(0, spyCount).sort(compareInt);
 
-  // (3) İlk soruyu soran
-  const firstAsker = boundedInt(rng, n);
+  // İlk soruyu soran: blok k = floor(r / n), blok içi sıra j = r % n.
+  const j = r % n;
+  const k = (r - j) / n; // tam bölünür: tamsayı
+  const firstAsker = askerPerm(config.gameSeed[0] >>> 0, config.gameSeed[1] >>> 0, n, k)[j];
 
   return {
     r,
@@ -180,9 +215,17 @@ export function computeRound(config, r) {
 }
 
 /**
+ * "Casus sayısı gösterilsin" ayarı. Alan yoksa (1.1 öncesi kayıt/nesne) eski davranış geçerlidir:
+ * sabit modda açık, Random modda kapalı.
+ */
+function resolveShowSpyCount(config) {
+  return typeof config.showSpyCount === 'boolean' ? config.showSpyCount : config.spyMode > 0;
+}
+
+/**
  * `me` sırasındaki oyuncunun r. turda gördüğü.
  * Casus kelimeyi görmez; kategoriyi yalnızca showCategory açıksa görür. Casuslar birbirini bilmez.
- * Random modda casus sayısı kimseye gösterilmez (spyCountShown = null).
+ * spyCountShown: showSpyCount açıksa o turun gerçek casus sayısı (sabit ve Random modda), kapalıysa null.
  * @returns RoleView { isSpy, word, category, spyCountShown, firstAsker, firstAskerName }
  */
 export function roleFor(config, r, me) {
@@ -194,7 +237,7 @@ export function roleFor(config, r, me) {
     isSpy,
     word: isSpy ? null : round.word,
     category: isSpy ? (config.showCategory ? round.category : null) : round.category,
-    spyCountShown: config.spyMode > 0 ? config.spyMode : null,
+    spyCountShown: resolveShowSpyCount(config) ? round.spyCount : null,
     firstAsker: round.firstAsker,
     firstAskerName: config.names[round.firstAsker],
   };
@@ -270,12 +313,13 @@ export function computeScores(config, results) {
  * Yeni oyun tanımı üretir. Oturum kimliği (sid) ve oyun tohumu crypto'dan gelir; deste bilgisi
  * çağırandan (store) alınır. İsimler sanitizeName'den geçirilir. Kurallara uygunluk denetimi
  * validateSetup'ın işidir (store.createGame çağırır); burada yalnızca deste alanları denetlenir.
- * @param {{ names: string[], spyMode: number, showCategory?: boolean,
+ * @param {{ names: string[], spyMode: number, showCategory?: boolean, showSpyCount?: boolean,
  *           deck?: { seed: [number, number], cycle: number, start: number } }} opts
+ *        showSpyCount verilmezse varsayılan `spyMode > 0` (sabit → açık, Random → kapalı).
  *        deck verilmezse yeni rastgele tohumla baştan başlayan bir deste kullanılır.
  * @returns GameConfig
  */
-export function newGameConfig({ names, spyMode, showCategory, deck } = {}) {
+export function newGameConfig({ names, spyMode, showCategory, showSpyCount, deck } = {}) {
   const d = deck ?? { seed: randomSeed64(), cycle: 0, start: 0 };
   if (!Array.isArray(d.seed) || d.seed.length !== 2 || !isU32(d.seed[0]) || !isU32(d.seed[1])) {
     throw new TypeError('newGameConfig: deck.seed iki uint32 olmalı');
@@ -286,6 +330,7 @@ export function newGameConfig({ names, spyMode, showCategory, deck } = {}) {
   if (!Number.isInteger(d.start) || d.start < 0 || (d.start > 0 && d.start >= WORD_COUNT)) {
     throw new RangeError('newGameConfig: deck.start 0..WORD_COUNT-1 olmalı');
   }
+  const mode = Number.isInteger(spyMode) ? spyMode : 0;
   return {
     v: 1,
     sid: randomU32(),
@@ -295,8 +340,9 @@ export function newGameConfig({ names, spyMode, showCategory, deck } = {}) {
     deckStart: d.start,
     gameSeed: randomSeed64(),
     names: Array.from(names ?? [], sanitizeName),
-    spyMode: Number.isInteger(spyMode) ? spyMode : 0,
+    spyMode: mode,
     showCategory: showCategory === undefined ? true : Boolean(showCategory),
+    showSpyCount: showSpyCount === undefined ? mode > 0 : Boolean(showSpyCount),
   };
 }
 

@@ -17,7 +17,7 @@ export function setupScreen(ctx) {
   return function render(root, params) {
     const { store } = ctx;
     const mode = params && params.mode === 'single' ? 'single' : 'multi';
-    const settings = store.getLastSettings() || { spyMode: 1, showCategory: true };
+    const settings = store.getLastSettings() || { spyMode: 1, showCategory: true, showSpyCount: true };
 
     const recent = (store.getRecentNames() || []).map(sanitizeName).filter(Boolean).slice(0, MAX_PLAYERS);
     const state = {
@@ -25,8 +25,11 @@ export function setupScreen(ctx) {
       me: 0,
       spyMode: Number.isInteger(settings.spyMode) ? settings.spyMode : 1,
       showCategory: settings.showCategory !== false,
+      showSpyCount: true,
     };
     clampSpyMode();
+    // Son kullanılan ayar; kayıtlı değilse modun varsayılanı (sabit → açık, Random → kapalı).
+    state.showSpyCount = typeof settings.showSpyCount === 'boolean' ? settings.showSpyCount : state.spyMode > 0;
 
     function clampSpyMode() {
       const max = state.names.length - 1;
@@ -173,7 +176,11 @@ export function setupScreen(ctx) {
             dataset: { value },
             text: value === 0 ? 'Random' : String(value),
             onClick: () => {
+              // Random ↔ sabit geçişinde "Casus sayısı gösterilsin" o modun varsayılanına döner
+              // (sabit → açık, Random → kapalı). İki sabit sayı arasında geçiş anahtara dokunmaz.
+              const wasRandom = state.spyMode === 0;
               state.spyMode = value;
+              if ((value === 0) !== wasRandom) state.showSpyCount = value > 0;
               drawSpy();
               hideErrors();
             },
@@ -190,9 +197,33 @@ export function setupScreen(ctx) {
       }
       spyHint.textContent =
         state.spyMode === 0
-          ? 'Her tur casus sayısı rastgele belirlenir (çoğunlukla 1). Kaç casus olduğunu kimse bilmez.'
-          : `Her turda tam ${state.spyMode} casus olur ve bu herkese gösterilir.`;
+          ? `Casus sayısı her tur değişir (1 ile ${state.names.length - 1} arası, çoğunlukla 1).`
+          : `Her turda tam ${state.spyMode} casus olur.`;
+      drawSpyCountSwitch();
     }
+
+    // --- "Casus sayısı gösterilsin" anahtarı -------------------------------
+    const spyCountSwitch = h('input', {
+      type: 'checkbox',
+      class: 'switch',
+      role: 'switch',
+      id: 'setup-show-spy-count',
+      testid: 'setup-show-spy-count',
+      checked: state.showSpyCount,
+      'aria-checked': String(state.showSpyCount),
+    });
+    const spyCountHint = h('span', { class: 'switch-row__sub' });
+    function drawSpyCountSwitch() {
+      if (spyCountSwitch.checked !== state.showSpyCount) spyCountSwitch.checked = state.showSpyCount;
+      spyCountSwitch.setAttribute('aria-checked', String(state.showSpyCount));
+      spyCountHint.textContent = state.showSpyCount
+        ? 'Her turda kaç casus olduğu herkese gösterilir.'
+        : 'Kaç casus olduğu kimseye gösterilmez.';
+    }
+    spyCountSwitch.addEventListener('change', () => {
+      state.showSpyCount = spyCountSwitch.checked;
+      drawSpyCountSwitch();
+    });
 
     // --- Kategori anahtarı --------------------------------------------------
     const categorySwitch = h('input', {
@@ -202,9 +233,11 @@ export function setupScreen(ctx) {
       id: 'setup-show-category',
       testid: 'setup-show-category',
       checked: state.showCategory,
+      'aria-checked': String(state.showCategory),
     });
     categorySwitch.addEventListener('change', () => {
       state.showCategory = categorySwitch.checked;
+      categorySwitch.setAttribute('aria-checked', String(state.showCategory));
     });
 
     // --- Hatalar ve gönderim ------------------------------------------------
@@ -245,6 +278,7 @@ export function setupScreen(ctx) {
           me: mode === 'multi' ? state.me : null,
           spyMode: state.spyMode,
           showCategory: state.showCategory,
+          showSpyCount: state.showSpyCount,
           mode,
         });
       } catch (err) {
@@ -294,6 +328,17 @@ export function setupScreen(ctx) {
         h('div', { class: 'section__head' }, h('h2', { class: 'section__title', text: 'Casus sayısı' })),
         spyEl,
         spyHint,
+        h(
+          'label',
+          { class: 'switch-row switch-row--divided', for: 'setup-show-spy-count' },
+          h(
+            'span',
+            { class: 'switch-row__text' },
+            h('span', { class: 'switch-row__title', text: 'Casus sayısı gösterilsin' }),
+            spyCountHint,
+          ),
+          spyCountSwitch,
+        ),
       ),
       h(
         'section',

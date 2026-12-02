@@ -79,7 +79,7 @@ export function randomNames(rng, n, opts) {
  * Rastgele geçerli GameConfig + me.
  * opts.wordCount: deckStart üst sınırı; opts.wordsVersion verilirse o kullanılır, yoksa rastgele uint32.
  */
-export function randomGame(rng, { wordCount = 30, wordsVersion, n, spyMode, showCategory } = {}) {
+export function randomGame(rng, { wordCount = 30, wordsVersion, n, spyMode, showCategory, showSpyCount } = {}) {
   const count = n ?? rng.range(3, 12);
   const names = randomNames(rng, count);
   const config = {
@@ -93,6 +93,7 @@ export function randomGame(rng, { wordCount = 30, wordsVersion, n, spyMode, show
     names,
     spyMode: spyMode ?? rng.int(count), // 0 = Random, 1..n-1 sabit
     showCategory: showCategory ?? rng.bool(),
+    showSpyCount: showSpyCount ?? rng.bool(), // casus modundan bağımsız: dört birleşim de üretilir
   };
   return { config, me: rng.int(count) };
 }

@@ -25,7 +25,7 @@ const STATE_VERSION = 1;
 const RECENT_NAMES_MAX = 12;
 /** Saklanan telefon kilidi sayısı (en yeniler kalır). */
 const LOCKS_MAX = 32;
-const DEFAULT_SETTINGS = { spyMode: 1, showCategory: true };
+const DEFAULT_SETTINGS = { spyMode: 1, showCategory: true, showSpyCount: true };
 const RESULT_CODES = ['W', 'L', 'P'];
 const U32_MAX = 0xffffffff;
 
@@ -112,6 +112,8 @@ function normalizeConfig(c) {
     names,
     spyMode: c.spyMode,
     showCategory: c.showCategory,
+    // 1.1 öncesi kayıtlarda alan yoktur: eski davranış (sabit modda açık, Random'da kapalı).
+    showSpyCount: typeof c.showSpyCount === 'boolean' ? c.showSpyCount : c.spyMode > 0,
   };
 }
 
@@ -221,6 +223,9 @@ function normalizeState(raw) {
     const s = raw.lastSettings;
     if (intInRange(s.spyMode, 0, MAX_PLAYERS - 1)) state.lastSettings.spyMode = s.spyMode;
     if (typeof s.showCategory === 'boolean') state.lastSettings.showCategory = s.showCategory;
+    // 1.1 öncesi kayıtlarda alan yoktur: varsayılan kural (spyMode > 0).
+    state.lastSettings.showSpyCount =
+      typeof s.showSpyCount === 'boolean' ? s.showSpyCount : state.lastSettings.spyMode > 0;
   }
   state.deck = normalizeDeck(raw.deck);
   state.game = normalizeGame(raw.game);
@@ -375,7 +380,7 @@ export function createStore(storage) {
       return state.recentNames.slice();
     },
 
-    /** Son kullanılan ayarlar; hiç oyun kurulmadıysa { spyMode: 1, showCategory: true }. */
+    /** Son kullanılan ayarlar; hiç oyun kurulmadıysa { spyMode: 1, showCategory: true, showSpyCount: true }. */
     getLastSettings() {
       sync();
       return { ...state.lastSettings };
@@ -400,8 +405,9 @@ export function createStore(storage) {
      * Bu telefonda yeni oyun kurar (role 'host'). İsimler sanitize edilir; kurulum geçersizse
      * Türkçe mesajlı Error fırlatır (`err.code`, `err.errors` validateSetup çıktısıdır).
      * mode 'multi' ise `me` kurucunun oyuncu sırasıdır; 'single' modda me = null.
+     * showSpyCount verilmezse varsayılan `spyMode > 0` (sabit → açık, Random → kapalı).
      */
-    createGame({ names, me = null, spyMode, showCategory = true, mode = 'multi' } = {}) {
+    createGame({ names, me = null, spyMode, showCategory = true, showSpyCount, mode = 'multi' } = {}) {
       sync();
       if (mode !== 'multi' && mode !== 'single') throw new Error(`Geçersiz oyun modu: ${mode}`);
       const cleanNames = Array.isArray(names) ? names.map(sanitizeName) : [];
@@ -425,6 +431,7 @@ export function createStore(storage) {
         names: cleanNames,
         spyMode,
         showCategory: Boolean(showCategory),
+        showSpyCount: showSpyCount == null ? undefined : Boolean(showSpyCount), // verilmezse: spyMode > 0
         deck: { seed: deck.seed, cycle: deck.cycle, start: deck.pos },
       });
 
@@ -450,7 +457,7 @@ export function createStore(storage) {
       };
       if (mode === 'multi') bindPhone(config, hostIndex); // kurucunun telefonu kurucunun ismine bağlanır
       state.recentNames = cleanNames.slice(0, RECENT_NAMES_MAX);
-      state.lastSettings = { spyMode: config.spyMode, showCategory: config.showCategory };
+      state.lastSettings = { spyMode: config.spyMode, showCategory: config.showCategory, showSpyCount: config.showSpyCount };
       persist();
       return clone(state.game);
     },

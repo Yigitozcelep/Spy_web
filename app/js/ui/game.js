@@ -20,10 +20,10 @@ export function gameScreen(ctx) {
     const prevBtn = iconButton('prev', 'Önceki tur', { testid: 'game-prev', cls: 'round__arrow', onClick: () => go(-1) });
     const nextBtn = iconButton('next', 'Sonraki tur', { testid: 'game-next', cls: 'round__arrow', onClick: () => go(1) });
     const askerEl = h('p', { class: 'asker', testid: 'game-first-asker' });
-    const spyCountEl =
-      config.spyMode > 0
-        ? h('p', { class: 'spy-count', testid: 'game-spy-count', text: `Bu turda ${config.spyMode} casus var` })
-        : null;
+    // Casus sayısı yalnızca oyun "Casus sayısı gösterilsin" ile kurulduysa yazar (role.spyCountShown !== null);
+    // kapalıyken öğe DOM'da hiç bulunmaz. Random modda sayı turdan tura değişir.
+    const spyCountEl = h('p', { class: 'spy-count', testid: 'game-spy-count' });
+    const roundInfoEl = h('div', { class: 'round-info' }, askerEl);
     const playersEl = h('ol', { class: 'players', testid: 'game-players' });
     const playerEls = config.names.map((name, i) =>
       h(
@@ -61,6 +61,13 @@ export function gameScreen(ctx) {
       askerEl.dataset.index = String(info.firstAsker);
       askerEl.replaceChildren('İlk soruyu soran: ', h('strong', { text: config.names[info.firstAsker] }));
       playerEls.forEach((el, i) => el.classList.toggle('is-first', i === info.firstAsker));
+      const shownCount = roleFor(config, r, me).spyCountShown;
+      if (shownCount !== null && shownCount !== undefined) {
+        spyCountEl.textContent = `Bu turda ${shownCount} casus var`;
+        if (!spyCountEl.isConnected) roundInfoEl.appendChild(spyCountEl);
+      } else if (spyCountEl.parentNode) {
+        spyCountEl.remove();
+      }
       if (resultNote) {
         const code = game.results ? game.results[r] : undefined;
         resultNote.hidden = !code;
@@ -111,7 +118,7 @@ export function gameScreen(ctx) {
         h('div', { class: 'round__mid' }, h('span', { class: 'round__label', text: 'TUR' }), roundEl),
         nextBtn,
       ),
-      h('div', { class: 'round-info' }, askerEl, spyCountEl),
+      roundInfoEl,
       playersEl,
       h('div', { class: 'grow' }),
       resultNote,

@@ -11,7 +11,7 @@
 //   17   1    deckCycle
 //   18   2    deckStart
 //   20   8    gameSeed hi, lo
-//   28   1    bayraklar: bit0-3 spyMode (0 = Random), bit4 showCategory, bit5-7 = 0
+//   28   1    bayraklar: bit0-3 spyMode (0 = Random), bit4 showCategory, bit5 showSpyCount, bit6-7 = 0
 //   29   1    ((n-1) << 4) | me
 //   30   ...  her isim: 1 bayt uzunluk (1..12) + ISO-8859-9 baytları
 //   son  6    imza: HMAC-SHA256(gömülü anahtar, önceki tüm baytlar) ilk 6 bayt
@@ -341,6 +341,9 @@ export async function encodePayload(config, me) {
   const n = names.length;
   if (!intInRange(config.spyMode, 0, n - 1)) throw encodeError('casus sayısı');
   if (typeof config.showCategory !== 'boolean') throw encodeError('kategori ayarı');
+  // showSpyCount alanı olmayan (1.1 öncesi) config için varsayılan: sabit modda açık, Random'da kapalı.
+  const showSpyCount = config.showSpyCount === undefined ? config.spyMode > 0 : config.showSpyCount;
+  if (typeof showSpyCount !== 'boolean') throw encodeError('casus sayısı gösterim ayarı');
   if (!intInRange(me, 0, n - 1)) throw encodeError('oyuncu sırası');
 
   let size = HEADER_SIZE;
@@ -360,7 +363,7 @@ export async function encodePayload(config, me) {
   body[19] = config.deckStart & 255;
   writeU32(body, 20, config.gameSeed[0]);
   writeU32(body, 24, config.gameSeed[1]);
-  body[28] = config.spyMode | (config.showCategory ? 0x10 : 0);
+  body[28] = config.spyMode | (config.showCategory ? 0x10 : 0) | (showSpyCount ? 0x20 : 0);
   body[29] = ((n - 1) << 4) | me;
 
   let ofs = HEADER_SIZE;
@@ -461,7 +464,7 @@ async function decodeText(text) {
   if (n < MIN_NAMES || n > MAX_NAMES) throw new LinkError('format');
   if (me >= n) throw new LinkError('format');
   const flags = bytes[28];
-  if (flags & 0xe0) throw new LinkError('format');
+  if (flags & 0xc0) throw new LinkError('format'); // bit6-7 her zaman 0
   const spyMode = flags & 15;
   if (spyMode > n - 1) throw new LinkError('format');
 
@@ -489,6 +492,7 @@ async function decodeText(text) {
       names,
       spyMode,
       showCategory: (flags & 0x10) !== 0,
+      showSpyCount: (flags & 0x20) !== 0,
     },
     me,
   };

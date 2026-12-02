@@ -44,7 +44,8 @@ export function refBody(config, me, raw = {}) {
     config.deckStart & 255,
     ...u32(config.gameSeed[0]),
     ...u32(config.gameSeed[1]),
-    raw.flags ?? ((config.spyMode & 15) | (config.showCategory ? 0x10 : 0)),
+    // bayraklar: bit0-3 spyMode, bit4 showCategory, bit5 showSpyCount (v1.1), bit6-7 = 0
+    raw.flags ?? ((config.spyMode & 15) | (config.showCategory ? 0x10 : 0) | (config.showSpyCount ? 0x20 : 0)),
     raw.nMe ?? (((n - 1) << 4) | (me & 15)),
   ];
   const blobs = raw.nameBlobs ?? config.names.map((name) => {

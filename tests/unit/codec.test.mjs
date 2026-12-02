@@ -77,7 +77,7 @@ describe('gidiş-dönüş', () => {
   test('uç değerler: en büyük tohumlar, deckCycle 255, 12 oyuncu, me 11, spyMode 11', async () => {
     const config = maxConfig({ deckStart: Math.max(0, WORD_COUNT - 1), wordsVersion: 0xffffffff });
     assert.deepStrictEqual(await decodePayload(await encodePayload(config, 11)), { config, me: 11 });
-    const zeros = baseConfig({ sid: 0, wordsVersion: 0, deckSeed: [0, 0], gameSeed: [0, 0], names: ['a', 'b', 'c'], spyMode: 0, showCategory: false });
+    const zeros = baseConfig({ sid: 0, wordsVersion: 0, deckSeed: [0, 0], gameSeed: [0, 0], names: ['a', 'b', 'c'], spyMode: 0, showCategory: false, showSpyCount: false });
     assert.deepStrictEqual(await decodePayload(await encodePayload(zeros, 0)), { config: zeros, me: 0 });
   });
 
@@ -114,6 +114,7 @@ describe('ikili biçim v1', () => {
       names: ['Çağrı', 'Işıl', 'Gülşen', 'İsmail', 'Ab c'],
       spyMode: 3,
       showCategory: true,
+      showSpyCount: false,
     });
     const me = 2;
     const bytes = b64urlToBytes(await encodePayload(config, me));
@@ -129,7 +130,7 @@ describe('ikili biçim v1', () => {
     assert.equal(bytes[17], 0x9a, 'deckCycle');
     assert.equal((bytes[18] << 8) | bytes[19], config.deckStart, 'deckStart');
     assert.deepEqual(Array.from(bytes.subarray(20, 28)), [0xde, 0xad, 0xbe, 0xef, 0x0b, 0xad, 0xf0, 0x0d], 'gameSeed hi, lo');
-    assert.equal(bytes[28], 0x13, 'bayraklar: spyMode 3 + showCategory');
+    assert.equal(bytes[28], 0x13, 'bayraklar: spyMode 3 + showCategory (showSpyCount kapalı)');
     assert.equal(bytes[29], (4 << 4) | 2, '((n-1) << 4) | me');
     // 'Çağrı' ISO-8859-9: Ç=C7 a=61 ğ=F0 r=72 ı=FD
     assert.deepEqual(Array.from(bytes.subarray(30, 36)), [5, 0xc7, 0x61, 0xf0, 0x72, 0xfd]);
@@ -140,9 +141,45 @@ describe('ikili biçim v1', () => {
     assert.equal(bytes[49], 0xdd);
   });
 
-  test('showCategory kapalı ve Random mod: bayrak baytı 0', async () => {
-    const config = baseConfig({ spyMode: 0, showCategory: false });
-    assert.equal(b64urlToBytes(await encodePayload(config, 0))[28], 0);
+  test('bayrak baytı: bit0-3 spyMode, bit4 showCategory, bit5 showSpyCount, bit6-7 = 0', async () => {
+    const flagsOf = async (overrides) => b64urlToBytes(await encodePayload(baseConfig(overrides), 0))[28];
+    assert.equal(await flagsOf({ spyMode: 0, showCategory: false, showSpyCount: false }), 0x00);
+    assert.equal(await flagsOf({ spyMode: 0, showCategory: false, showSpyCount: true }), 0x20, 'Random + sayı gösterilsin');
+    assert.equal(await flagsOf({ spyMode: 0, showCategory: true, showSpyCount: false }), 0x10);
+    assert.equal(await flagsOf({ spyMode: 3, showCategory: true, showSpyCount: true }), 0x33);
+    assert.equal(await flagsOf({ spyMode: 4, showCategory: false, showSpyCount: true }), 0x24);
+    assert.equal(await flagsOf({ spyMode: 2, showCategory: true, showSpyCount: false }), 0x12, 'sabit + sayı gizli');
+    // Her birleşimde üst iki bit boş.
+    for (const spyMode of [0, 1, 4]) {
+      for (const showCategory of [true, false]) {
+        for (const showSpyCount of [true, false]) {
+          assert.equal((await flagsOf({ spyMode, showCategory, showSpyCount })) & 0xc0, 0);
+        }
+      }
+    }
+  });
+
+  test('showSpyCount gidiş-dönüşte korunur (dört birleşim: sabit/Random × açık/kapalı); linkin boyu değişmez', async () => {
+    const lengths = new Set();
+    for (const spyMode of [0, 2]) {
+      for (const showSpyCount of [true, false]) {
+        const config = baseConfig({ spyMode, showSpyCount });
+        for (let me = 0; me < config.names.length; me++) {
+          const payload = await encodePayload(config, me);
+          lengths.add(payload.length);
+          const decoded = await decodePayload(payload);
+          assert.strictEqual(decoded.config.showSpyCount, showSpyCount, `spyMode=${spyMode}`);
+          assert.deepStrictEqual(decoded, { config, me });
+        }
+      }
+    }
+    assert.equal(lengths.size, 1, 'bayrak mevcut bayta sığar: payload boyu aynı');
+    // Yalnızca bu ayarı farklı iki oyunun linkleri farklıdır (ayar imzanın kapsamındadır).
+    const on = await encodePayload(baseConfig({ showSpyCount: true }), 1);
+    const off = await encodePayload(baseConfig({ showSpyCount: false }), 1);
+    assert.notEqual(on, off);
+    // Linkte bit5 elle çevrilirse imza tutmaz.
+    await assertRejected(mutatePayload(off, (b) => { b[28] ^= 0x20; }), 'signature', 'showSpyCount biti çevrilmiş');
   });
 
   test('imza = hmacTag(önceki tüm baytlar) ilk 6 bayt', async () => {
@@ -439,6 +476,15 @@ describe('bozuk ve kısaltılmış linkler', () => {
     // spyMode > n-1
     await assertRejected(await sign(refBody(config, 0, { flags: 5 | 0x10 })), 'format', 'spyMode=5, n=5');
     await assertRejected(await sign(refBody(config, 0, { flags: 15 })), 'format', 'spyMode=15, n=5');
+    // Ayrılmış bayrak bitleri (bit6-7) dolu: geçerli imzayla bile kabul edilmez.
+    for (const reserved of [0x40, 0x80, 0xc0]) {
+      for (const lower of [0x11, 0x31, 0x00, 0x20]) {
+        await assertRejected(await sign(refBody(config, 0, { flags: lower | reserved })), 'format', `bayrak baytı 0x${(lower | reserved).toString(16)}`);
+      }
+    }
+    // bit5 tek başına geçerlidir (showSpyCount).
+    assert.strictEqual((await decodePayload(await sign(refBody(config, 0, { flags: 0x31 })))).config.showSpyCount, true);
+    assert.strictEqual((await decodePayload(await sign(refBody(config, 0, { flags: 0x11 })))).config.showSpyCount, false);
     // isim uzunluğu 0 ve 13
     const five = ['Ali', 'Can', 'Efe', 'Nur', 'Su'].map(name);
     await assertRejected(await sign(refBody(config, 0, { nameBlobs: [[0], ...five.slice(1)] })), 'format', 'isim boyu 0');

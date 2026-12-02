@@ -24,6 +24,8 @@ export function baseConfig(overrides = {}) {
     names: ['Çağrı', 'Işıl', 'Gülşen', 'İsmail', 'Ahmet'],
     spyMode: 1,
     showCategory: true,
+    // Sözleşme varsayılanı (§14.2): verilmezse sabit modda açık, Random modda kapalı.
+    showSpyCount: (overrides.spyMode ?? 1) > 0,
     ...overrides,
   };
 }
@@ -42,6 +44,7 @@ export function maxConfig(overrides = {}) {
     names: MAX_NAMES,
     spyMode: 11,
     showCategory: true,
+    showSpyCount: true,
     ...overrides,
   });
 }

@@ -8,6 +8,7 @@
 /** Alan ayrımı sabitleri (sabit kalmalı; değişirse eski linkler başka turlar üretir). */
 export const DECK_TAG = 0x4445434b; // 'DECK' — deste karışımı: makeRng(deckSeed[0], deckSeed[1], cycle, DECK_TAG)
 export const ROUND_TAG = 0x524f554e; // 'ROUN' — tur çekilişi:   makeRng(gameSeed[0], gameSeed[1], r, ROUND_TAG)
+export const ASKER_TAG = 0x41534b52; // 'ASKR' — ilk soran bloğu: makeRng(gameSeed[0], gameSeed[1], k, ASKER_TAG)
 
 /** Isınma adımı sayısı (tohumdaki küçük farkların tüm duruma yayılması için). */
 const WARMUP_STEPS = 20;
